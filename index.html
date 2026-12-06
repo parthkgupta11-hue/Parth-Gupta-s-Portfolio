@@ -10,6 +10,7 @@
 <title>Parth Gupta Portfolio</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#0a0a0a">
+<link rel="preload" as="image" href="img/oxmaint-outline.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&amp;family=Space+Mono:wght@400;700&amp;display=swap">
@@ -267,6 +268,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .curtain::before { content: ""; position: absolute; inset: 18px; border: var(--bw) solid var(--line-in); pointer-events: none; }
 .curtain.on { visibility: visible; opacity: 1; pointer-events: auto; animation: curtainIn 0.3s ease both; }
 .curtain.on.out { opacity: 0; animation: curtainOut 0.5s ease both; pointer-events: none; }
+/* .now covers the page at once (direct links and refreshes), with no fade in */
+.curtain.on.now:not(.out) { animation: none; }
 @keyframes curtainIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes curtainOut { from { opacity: 1; } to { opacity: 0; } }
 .curtain-icons { width: min(46vmin, 280px); aspect-ratio: 1; display: flex; align-items: center; justify-content: center; color: var(--fg); filter: drop-shadow(0 0 10px rgba(236, 236, 236, 0.16)); }
@@ -284,12 +287,15 @@ html { -webkit-tap-highlight-color: transparent; }
   animation: logoTrace 0.95s 0.15s cubic-bezier(0.45, 0, 0.2, 1) both;
 }
 @keyframes logoTrace { from { --trace: 0deg; } to { --trace: 372deg; } }
+/* browsers that cannot animate --trace fade the logo in instead */
+.no-trace .curtain.on .logo { -webkit-mask-image: none; mask-image: none; animation: inkIn 0.95s 0.15s ease both; }
 .curtain[data-for="tsa"] .i-tsa, .curtain[data-for="prints"] .i-prints, .curtain[data-for="oxmaint"] .i-oxmaint, .curtain[data-for="personal"] .i-personal, .curtain[data-for="skills"] .i-skills { display: block; }
 .curtain .d { stroke-dasharray: 1; stroke-dashoffset: 1; }
 .curtain.on .d { animation: drawLine 0.95s 0.15s cubic-bezier(0.45, 0, 0.2, 1) both; }
 @keyframes drawLine { to { stroke-dashoffset: 0; } }
 .curtain-label { margin: 0; font: 700 0.85rem var(--mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--fg); border: var(--bw) solid var(--line); padding: 0.4rem 0.9rem; }
 .curtain-label span { display: none; }
+.curtain[data-for=""] .curtain-label { visibility: hidden; }
 .curtain[data-for="tsa"] .l-tsa, .curtain[data-for="prints"] .l-prints, .curtain[data-for="oxmaint"] .l-oxmaint, .curtain[data-for="personal"] .l-personal, .curtain[data-for="skills"] .l-skills { display: inline; }
 .curtain.on .curtain-label { animation: rise 0.6s 0.45s ease backwards; }
 
@@ -863,11 +869,12 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
   var cur = fromHash();
   function route(hold) {
     var h = cur;
+    // Behind the curtain, hide everything first so the entrance animation replays even if this view was already showing.
+    if (hold) { views.forEach(function (v) { v.hidden = true; }); void document.body.offsetWidth; }
     views.forEach(function (v) {
       v.hidden = v.getAttribute('data-view') !== h;
       v.classList.toggle('hold', !!hold && !v.hidden);
     });
-    if (hold) setTimeout(function () { views.forEach(function (v) { v.classList.remove('hold'); }); }, 160);
     links.forEach(function (a) {
       var t = a.getAttribute('href').slice(1);
       if (t === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -878,32 +885,54 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
     if (sw) { sw.classList.remove('go'); void sw.offsetWidth; sw.classList.add('go'); }
   }
   var curtain = document.getElementById('curtain');
-  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var t1, t2;
-  // Wait (at most 300ms) for an image logo to decode so its trace never starts on a blank frame.
+  var motion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
+  function still(target) { return target === 'home' || !curtain || !!(motion && motion.matches); }
+  if (!window.CSS || !CSS.registerProperty) document.documentElement.classList.add('no-trace');
+  var t1, t2, t3, run = 0;
+  // Wait (at most 1.5s) for an image logo to decode so its trace never starts on a blank frame.
   function ready(target) {
     var el = curtain && curtain.querySelector('img.i-' + target);
     if (!el || !el.decode) return Promise.resolve();
-    return Promise.race([el.decode().catch(function () {}), new Promise(function (r) { setTimeout(r, 300); })]);
+    return Promise.race([el.decode().catch(function () {}), new Promise(function (r) { setTimeout(r, 1500); })]);
+  }
+  function release() { views.forEach(function (v) { v.classList.remove('hold'); }); }
+  function stop() { run++; clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); release(); }
+  // Cover the page, trace the icon, then reveal. "first" is a direct link or refresh.
+  function play(target, first) {
+    var id = run;
+    if (first) route(true);
+    function begin() {
+      if (id !== run) return;
+      // Restart from scratch, even if a previous transition was still running.
+      curtain.classList.remove('on', 'out', 'now');
+      void curtain.offsetWidth;
+      curtain.setAttribute('data-for', target);
+      if (first) curtain.classList.add('now');
+      curtain.classList.add('on');
+      t1 = setTimeout(function () {
+        if (!first) route(true);
+        // Let the new page paint before fading, so a heavy page cannot swallow the fade.
+        requestAnimationFrame(function () { requestAnimationFrame(function () {
+          if (id !== run) return;
+          curtain.classList.add('out');
+          t3 = setTimeout(release, 160);
+          t2 = setTimeout(function () { curtain.classList.remove('on', 'out', 'now'); }, 520);
+        }); });
+      }, 1150);
+    }
+    // On first load, cover immediately; only an image logo needs to wait.
+    if (first && !curtain.querySelector('img.i-' + target)) begin();
+    else {
+      if (first) { curtain.setAttribute('data-for', ''); curtain.classList.add('on', 'now'); }
+      ready(target).then(begin);
+    }
   }
   function go(target) {
     if (target === cur) return;
     cur = target;
-    clearTimeout(t1); clearTimeout(t2);
-    if (target === 'home' || reduce || !curtain) { if (curtain) curtain.classList.remove('on', 'out'); route(); return; }
-    ready(target).then(function () {
-      if (cur !== target) return;
-      // Restart from scratch, even if a previous transition was still running.
-      curtain.classList.remove('on', 'out');
-      void curtain.offsetWidth;
-      curtain.setAttribute('data-for', target);
-      curtain.classList.add('on');
-      t1 = setTimeout(function () {
-        route(true);
-        curtain.classList.add('out');
-        t2 = setTimeout(function () { curtain.classList.remove('on', 'out'); }, 520);
-      }, 1150);
-    });
+    stop();
+    if (still(target)) { if (curtain) curtain.classList.remove('on', 'out', 'now'); route(); return; }
+    play(target);
   }
   window.addEventListener('hashchange', function () { go(fromHash()); });
   document.addEventListener('click', function (e) {
@@ -915,7 +944,7 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
     try { location.hash = t; } catch (x) {}
     go(t);
   });
-  route();
+  if (still(cur)) route(); else play(cur, true);
   ready('oxmaint');
 
   var dlg = document.getElementById('viewer');

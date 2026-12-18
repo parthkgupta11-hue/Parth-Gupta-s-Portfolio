@@ -106,14 +106,32 @@ html { -webkit-tap-highlight-color: transparent; }
 .hero-sub b { color: var(--fg); font-weight: 500; }
 .frame { display: block; text-decoration: none; border: var(--bw) solid var(--line); background: var(--surface); box-shadow: 12px 12px 0 var(--shade); }
 .frame img { width: 100%; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 40%; border-bottom: var(--bw) solid var(--line-in); }
-.frame .arm-stage { position: relative; aspect-ratio: 5 / 4; background: var(--surface); border-bottom: var(--bw) solid var(--line-in); overflow: hidden; }
-.frame .arm-stage img { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-bottom: 0; }
-.frame .arm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 0.4s; }
-.arm-frame.live .arm-stage canvas { opacity: 1; }
-.arm-frame.live .arm-stage img { visibility: hidden; }
-@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
-  .hero-grid.arm-run { align-items: start; min-height: calc(560px + 60vh); }
-  .arm-run .arm-frame { position: sticky; top: calc(var(--nav-h, 72px) + 28px); }
+/* Hero: the arm is a fixed background layer behind the page copy. */
+.arm-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 60% at 70% 58%, rgba(232, 32, 26, 0.2), transparent 70%); }
+.arm-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s; }
+.arm-bg.live canvas { opacity: 1; }
+.arm-scrim { position: absolute; inset: 0; opacity: var(--copy, 1); background: linear-gradient(90deg, rgba(10, 10, 10, 0.94) 0, rgba(10, 10, 10, 0.72) 30%, rgba(10, 10, 10, 0) 58%), linear-gradient(0deg, var(--bg) 0, transparent 22%); }
+.arm-tags { position: absolute; inset: 0; overflow: hidden; }
+.arm-tag { position: absolute; left: 0; top: 0; margin: -10px 0 0 22px; padding: 0.2rem 0.5rem; font: 700 0.7rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: var(--fg); background: var(--bg); border: 2px solid var(--line); opacity: 0; will-change: transform; }
+.arm-tag::before { content: ""; position: absolute; right: 100%; top: 50%; width: 22px; border-top: 2px solid var(--line); }
+.arm-tag::after { content: ""; position: absolute; right: calc(100% + 18px); top: calc(50% - 4px); width: 8px; height: 8px; background: #e8201a; }
+.arm-hud { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: 20px; display: flex; align-items: center; gap: 0.9rem; padding: 0.45rem 0.8rem; font: 700 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; background: var(--bg); border: var(--bw) solid var(--line); box-shadow: var(--sh-sm); opacity: 0; transition: opacity 0.6s 0.8s; }
+.arm-bg.live .arm-hud { opacity: 1; }
+.arm-hud-l { color: var(--muted); }
+.arm-hud-bar { width: 90px; height: 8px; border: 2px solid var(--line); }
+.arm-hud-bar i { display: block; height: 100%; width: 0; background: #e8201a; }
+.arm-hud-n { min-width: 11ch; }
+.view[data-view="home"] > :not(.arm-bg) { position: relative; z-index: 1; }
+.view[data-view="home"] .hero { padding-block: 0; height: calc(100svh + 95svh); }
+.view[data-view="home"] .hero-grid { position: sticky; top: var(--nav-h); height: calc(100svh - var(--nav-h)); display: flex; align-items: center; }
+.view[data-view="home"] .hero-copy { max-width: 46rem; opacity: var(--copy, 1); transform: translateY(calc((1 - var(--copy, 1)) * -36px)); }
+.view[data-view="home"].apart .hero-copy { pointer-events: none; }
+@media (max-width: 899px) {
+  .view[data-view="home"] .hero-grid { align-items: flex-end; padding-bottom: 2.5rem; }
+  .arm-scrim { background: linear-gradient(0deg, rgba(10, 10, 10, 0.96) 0, rgba(10, 10, 10, 0.8) 38%, rgba(10, 10, 10, 0) 62%); }
+  .arm-bg { background: radial-gradient(ellipse 70% 40% at 50% 30%, rgba(232, 32, 26, 0.2), transparent 70%); }
+  .arm-tags, .arm-hud-l { display: none; }
+  .arm-hud { bottom: auto; top: calc(var(--nav-h) + 14px); }
 }
 .frame .fcap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.8rem 1rem; font: 700 0.78rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
 .frame .fcap span:last-child { color: var(--muted); }
@@ -353,21 +371,20 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
 
 <!-- HOME -->
 <div class="view" data-view="home">
+  <div class="arm-bg" aria-hidden="true">
+    <canvas></canvas>
+    <div class="arm-scrim"></div>
+    <div class="arm-tags"></div>
+    <div class="arm-hud"><span class="arm-hud-l">Robotic arm · CAD</span><span class="arm-hud-bar"><i></i></span><span class="arm-hud-n">EXPLODE 000%</span></div>
+  </div>
   <header class="hero">
-    <div class="wrap hero-grid arm-run">
+    <div class="wrap hero-grid">
       <div class="hero-copy">
         <p class="eyebrow">Parth Gupta · Class of 2028</p>
         <h1>Engineering <span class="hl">Portfolio</span></h1>
         <p class="hero-sub">Mechanical design, custom PCBs and ROS 2, with a lot of 3D printing in between.</p>
         <div class="actions"><a class="btn pri lift" href="#work">See the work <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a><a class="btn lift" href="#skills">Skills</a></div>
       </div>
-      <a class="frame lift arm-frame" href="#personal" aria-label="Robotic arm, exploded CAD view. Opens the robotic arm project.">
-        <div class="arm-stage">
-          <img src="img/robot-arm.jpg" width="1200" height="1600" fetchpriority="high" alt="Red 3D printed robotic arm with black servos and a two-finger gripper on a workbench">
-          <canvas aria-hidden="true"></canvas>
-        </div>
-        <span class="fcap"><span>Robotic arm · exploded CAD</span><span class="arm-hint">Scroll to explode</span></span>
-      </a>
     </div>
   </header>
 
@@ -859,7 +876,7 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
 <script type="module">
   // The exploded-view arm loads once the page is idle; if WebGL or the module fails, the photo stays.
   (function () {
-    var f = document.querySelector('.arm-frame'); if (!f) return;
+    var f = document.querySelector('.arm-bg'); if (!f) return;
     var go = function () { import('./arm.js').catch(function () {}); };
     if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 2000 }); else setTimeout(go, 600);
   })();

@@ -111,18 +111,23 @@ html { -webkit-tap-highlight-color: transparent; }
 .arm-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s; }
 .arm-bg.live canvas { opacity: 1; }
 .arm-scrim { position: absolute; inset: 0; opacity: var(--copy, 1); background: linear-gradient(90deg, rgba(10, 10, 10, 0.94) 0, rgba(10, 10, 10, 0.72) 30%, rgba(10, 10, 10, 0) 58%), linear-gradient(0deg, var(--bg) 0, transparent 22%); }
-.arm-tags { position: absolute; inset: 0; overflow: hidden; }
-.arm-tag { position: absolute; left: 0; top: 0; margin: -10px 0 0 22px; padding: 0.2rem 0.5rem; font: 700 0.7rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: var(--fg); background: var(--bg); border: 2px solid var(--line); opacity: 0; will-change: transform; }
-.arm-tag::before { content: ""; position: absolute; right: 100%; top: 50%; width: 22px; border-top: 2px solid var(--line); }
-.arm-tag::after { content: ""; position: absolute; right: calc(100% + 18px); top: calc(50% - 4px); width: 8px; height: 8px; background: #e8201a; }
 .arm-hud { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: 20px; display: flex; align-items: center; gap: 0.9rem; padding: 0.45rem 0.8rem; font: 700 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; background: var(--bg); border: var(--bw) solid var(--line); box-shadow: var(--sh-sm); opacity: 0; transition: opacity 0.6s 0.8s; }
 .arm-bg.live .arm-hud { opacity: 1; }
 .arm-hud-l { color: var(--muted); }
 .arm-hud-bar { width: 90px; height: 8px; border: 2px solid var(--line); }
 .arm-hud-bar i { display: block; height: 100%; width: 0; background: #e8201a; }
 .arm-hud-n { min-width: 11ch; }
-.view[data-view="home"] > :not(.arm-bg) { position: relative; z-index: 1; }
-.view[data-view="home"] .hero { padding-block: 0; height: calc(100svh + 95svh); }
+.arm-pause { pointer-events: auto; font: 700 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg); background: var(--bg); border: 2px solid var(--line); padding: 0.2rem 0.5rem; cursor: pointer; min-height: 28px; }
+.arm-pause:hover { background: var(--fg); color: var(--bg); }
+.story { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+.chap { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: 84px; width: min(30rem, calc(100vw - 40px)); padding: 1.1rem 1.25rem 1.25rem; background: var(--bg); border: var(--bw) solid var(--line); box-shadow: var(--sh); opacity: 0; visibility: hidden; }
+@media (min-width: 900px) { .chap { left: max(40px, calc((100vw - 1200px) / 2 + 40px)); bottom: 96px; } }
+.chap .ch-n { font: 700 0.75rem var(--mono); letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0.4rem; }
+.chap h2 { font: 700 clamp(1.6rem, 3.4vw, 2.3rem)/1.05 var(--sans); letter-spacing: -0.03em; margin-bottom: 0.6rem; }
+.chap p:not(.ch-n) { color: var(--muted); font-size: 0.98rem; line-height: 1.5; margin-bottom: 1rem; }
+.chap .btn { min-height: 44px; font-size: 0.95rem; padding: 0 1.1rem; }
+.view[data-view="home"] > :not(.arm-bg):not(.story) { position: relative; z-index: 1; }
+.view[data-view="home"] .hero { padding-block: 0; height: calc(100svh + var(--run, 0) * 100svh); }
 .view[data-view="home"] .hero-grid { position: sticky; top: var(--nav-h); height: calc(100svh - var(--nav-h)); display: flex; align-items: center; }
 .view[data-view="home"] .hero-copy { max-width: 46rem; opacity: var(--copy, 1); transform: translateY(calc((1 - var(--copy, 1)) * -36px)); }
 .view[data-view="home"].apart .hero-copy { pointer-events: none; }
@@ -130,7 +135,7 @@ html { -webkit-tap-highlight-color: transparent; }
   .view[data-view="home"] .hero-grid { align-items: flex-end; padding-bottom: 2.5rem; }
   .arm-scrim { background: linear-gradient(0deg, rgba(10, 10, 10, 0.96) 0, rgba(10, 10, 10, 0.8) 38%, rgba(10, 10, 10, 0) 62%); }
   .arm-bg { background: radial-gradient(ellipse 70% 40% at 50% 30%, rgba(232, 32, 26, 0.2), transparent 70%); }
-  .arm-tags, .arm-hud-l { display: none; }
+  .arm-hud-l { display: none; }
   .arm-hud { bottom: auto; top: calc(var(--nav-h) + 14px); }
 }
 .frame .fcap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.8rem 1rem; font: 700 0.78rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -374,9 +379,13 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
   <div class="arm-bg" aria-hidden="true">
     <canvas></canvas>
     <div class="arm-scrim"></div>
-    <div class="arm-tags"></div>
-    <div class="arm-hud"><span class="arm-hud-l">Robotic arm · CAD</span><span class="arm-hud-bar"><i></i></span><span class="arm-hud-n">EXPLODE 000%</span></div>
+    <div class="arm-hud"><span class="arm-hud-l">01 · Robotic arm</span><span class="arm-hud-bar"><i></i></span><span class="arm-hud-n">EXPLODE 000%</span><button class="arm-pause" type="button" aria-pressed="false">Spin: on</button></div>
   </div>
+  <div class="story">
+    <article class="chap"><p class="ch-n">01 / 03</p><h2>Robotic arm</h2><p>A 3D-printed arm on servo joints, with a NEMA 17 stepper turning the base. Modeled and mated in OnShape.</p><a class="btn lift" href="#personal">View project</a></article>
+    <article class="chap"><p class="ch-n">02 / 03</p><h2>Manufacturing prototype</h2><p>A TSA state-finalist build. An enclosure with a stepper-driven lead screw, a display and a clear cover.</p><a class="btn lift" href="#tsa">View project</a></article>
+    <article class="chap"><p class="ch-n">03 / 03</p><h2>RC firetruck</h2><p>My own KiCad board, an ESP32 and a PS5 controller, with the motors, stepper and servo that KiCad does not draw.</p><a class="btn lift" href="#personal">View project</a></article>
+      </div>
   <header class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
@@ -877,6 +886,7 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
   // The exploded-view arm loads once the page is idle; if WebGL or the module fails, the photo stays.
   (function () {
     var f = document.querySelector('.arm-bg'); if (!f) return;
+    var c = navigator.connection || {}; if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return; // data saver / 2G: skip the 3D layer
     var go = function () { import('./arm.js').catch(function () {}); };
     if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 2000 }); else setTimeout(go, 600);
   })();

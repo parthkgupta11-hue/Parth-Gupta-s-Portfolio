@@ -1,25 +1,29 @@
-// Hero background: the robotic arm (geometry exported from OnShape) as a fixed, slowly turning 3D layer
-// that pulls itself apart as the page scrolls. Falls back to the plain page if WebGL is unavailable.
+// Hero background: four of my CAD models as one scroll-driven 3D world.
+// Each model assembles out of scattered parts, turns on a turntable, pulls itself apart (screws first),
+// then flies past the camera as the next one assembles. After the last, the page itself takes over.
 import * as THREE from './vendor/three.module.min.js';
 
 const bg = document.querySelector('.arm-bg');
 const canvas = bg.querySelector('canvas');
-const tagBox = bg.querySelector('.arm-tags');
+const hudName = bg.querySelector('.arm-hud-l');
 const hudBar = bg.querySelector('.arm-hud-bar i');
 const hudNum = bg.querySelector('.arm-hud-n');
+const pauseBtn = bg.querySelector('.arm-pause');
 const view = bg.closest('.view');
+const chaps = [...document.querySelectorAll('.chap')];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small = () => innerWidth < 900;
 
-const RED = 0xe8201a;
-const BLACK_IDS = new Set([0, 6, 7, 8, 9, 13, 14, 15, 16, 19]);   // servo bodies and horns; anything under 25 mm is hardware
-// Explode vectors in mm (x, y up, z) for the big parts, keyed by OnShape body index.
-const DISP = {
-  10: [0, 0, 0], 1: [0, 70, 0], 7: [-70, 120, -95], 8: [70, 120, 95],
-  4: [80, 170, 35], 12: [-80, 170, -35], 6: [40, 190, 125],
-  2: [0, 280, 0], 9: [135, 290, 0], 11: [10, 370, -30], 3: [20, 370, -60], 5: [60, 370, 10], 0: [10, 480, -10],
-};
-// Callouts shown when fully apart.
-const TAGS = { 10: 'Base plate', 1: 'Turntable', 7: 'MG995 servo', 4: 'Shoulder link', 2: 'Forearm', 11: 'Gripper', 0: 'MG90 servo' };
+// Chapters. el = camera elevation (radians); az = resting azimuth.
+const DEFS = [
+  { id: 'arm', file: 'arm', name: 'Robotic arm', el: 0.2, hold: 0.45 },
+  { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3 },
+  { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3 },
+];
+const E = 0.55, X = 0.35, A = 0.5;                       // explode, fly-through and arrive lengths, in viewports of scroll
+const starts = []; let total = 0;
+DEFS.forEach(d => { starts.push(total); total += d.hold + E + X; });
+document.documentElement.style.setProperty('--run', total.toFixed(2));
 
 const ease = t => t * t * (3 - 2 * t);
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -27,171 +31,248 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0x000000, 0);
-
-const [meta, buf] = await Promise.all([
-  fetch('arm.json').then(r => r.json()),
-  fetch('arm.bin').then(r => r.arrayBuffer()),
-]);
-const S = meta.s;
-
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x0a0a0a, 11, 30);
-const cam = new THREE.PerspectiveCamera(28, 1.6, 0.1, 80);
+scene.fog = new THREE.Fog(0x0a0a0a, 14, 34);
+const cam = new THREE.PerspectiveCamera(28, 1.6, 0.1, 90);
 
-// Light: warm key, hard red rim from behind, cool fill. The rim is what lifts the black servos off the page.
 scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a0a0a, 0.9));
 const key = new THREE.DirectionalLight(0xfff1e6, 2.6); key.position.set(5, 8, 6); scene.add(key);
 const rimL = new THREE.DirectionalLight(0xff3a2a, 3.2); rimL.position.set(-6, 3, -6); scene.add(rimL);
 const fill = new THREE.DirectionalLight(0x9db4ff, 0.9); fill.position.set(-5, 2, 5); scene.add(fill);
 
-// Fresnel rim added to the standard shader so silhouettes glow.
-function rimmed(mat, color, power, amt) {
+// Fresnel rim: warm on red parts, cool on dark ones, so silhouettes read on a black page.
+function rimmed(mat) {
   mat.onBeforeCompile = sh => {
-    sh.uniforms.rimC = { value: new THREE.Color(color) };
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 rimC;')
-      .replace('#include <opaque_fragment>', `float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), ${power.toFixed(1)});
-        outgoingLight += rimC * rimF * ${amt.toFixed(2)};
-        #include <opaque_fragment>`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.4);
+      #ifdef USE_COLOR
+        vec3 rimC = mix(vec3(0.72, 0.78, 0.92), vec3(1.0, 0.45, 0.33), step(0.12, vColor.r - vColor.b));
+      #else
+        vec3 rimC = vec3(0.7, 0.8, 0.95);
+      #endif
+      outgoingLight += rimC * rimF * 0.6;
+      #include <opaque_fragment>`);
   };
   return mat;
 }
-const redMat = rimmed(new THREE.MeshStandardMaterial({ color: RED, roughness: 0.48, flatShading: true }), 0xff7a5a, 2.5, 0.55);
-const blkMat = rimmed(new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.45, flatShading: true }), 0xbfc8d8, 2.2, 0.7);
-const redEdge = new THREE.LineBasicMaterial({ color: 0x5a0b08 });
-const blkEdge = new THREE.LineBasicMaterial({ color: 0x6f6f6f });
+const matSolid = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, flatShading: true }));
+const matGlass = new THREE.MeshStandardMaterial({ color: 0xaab8c8, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, flatShading: true });
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x3a3a3a });
+const edgeGlass = new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: true, opacity: 0.55 });
+const texLoader = new THREE.TextureLoader();
 
-const spin = new THREE.Group(); scene.add(spin);        // turntable
-const rig = new THREE.Group(); spin.add(rig);            // parts, offset so the base centre sits on the spin axis
-const parts = [];
-meta.p.forEach(p => {
-  const v = new Int16Array(buf, p.vo, p.nv * 3);
-  const pos = new Float32Array(p.nv * 3);
-  for (let a = 0; a < p.nv; a++) for (let b = 0; b < 3; b++) pos[a * 3 + b] = v[a * 3 + b] / 32767 * p.h[b] + p.c[b];
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, p.io, p.nt * 3), 1));
-  const black = BLACK_IDS.has(p.i) || Math.max(...p.size) < 25;
-  const grp = new THREE.Group();
-  grp.add(new THREE.Mesh(g, black ? blkMat : redMat), new THREE.LineSegments(new THREE.EdgesGeometry(g, 32), black ? blkEdge : redEdge));
-  rig.add(grp);
-  parts.push({ id: p.i, grp, big: !!DISP[p.i], c: new THREE.Vector3(...p.ctr).multiplyScalar(S), d: new THREE.Vector3(), parent: null, extra: new THREE.Vector3() });
-});
-const base = parts.find(q => q.id === 10);
-const pivot = new THREE.Vector3(base.c.x, 0, base.c.z);
-rig.position.set(-pivot.x, 0, -pivot.z);
-
-const bigs = parts.filter(p => p.big);
-bigs.forEach(p => p.d.fromArray(DISP[p.id]).multiplyScalar(S));
-parts.filter(p => !p.big).forEach(p => {
-  let best = null, bd = 1e9;
-  bigs.forEach(b => { const d = b.c.distanceTo(p.c); if (d < bd) { bd = d; best = b; } });
-  p.parent = best;
-  p.extra.copy(p.c).sub(best.c).normalize().multiplyScalar(0.55);
-});
-const ys = parts.map(p => (p.big ? p : p.parent).c.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
-parts.forEach(p => { p.delay = 0.3 * ((p.big ? p : p.parent).c.y - y0) / (y1 - y0); });
-parts.forEach(p => { p.pi = p.big ? -1 : parts.indexOf(p.parent); });
-
-// Floor: polar grid that fades into the fog, plus a hard red ring where the base sits.
-(function floor() {
-  const pts = [], R = 9, seg = 96;
+// Stage: polar floor grid, red ring, dashed axis, dust.
+const stage = new THREE.Group(); scene.add(stage);
+(function () {
+  const pts = [], R = 10, seg = 96;
   for (let r = 1; r <= R; r++) for (let i = 0; i < seg; i++) {
     const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
     pts.push(Math.cos(a0) * r, 0, Math.sin(a0) * r, Math.cos(a1) * r, 0, Math.sin(a1) * r);
   }
   for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; pts.push(0, 0, 0, Math.cos(a) * R, 0, Math.sin(a) * R); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const f = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.55 }));
-  f.position.y = -0.02; scene.add(f);
-  const ring = []; for (let i = 0; i < 128; i++) { const a0 = i / 128 * Math.PI * 2, a1 = (i + 1) / 128 * Math.PI * 2; ring.push(Math.cos(a0) * 1.6, 0, Math.sin(a0) * 1.6, Math.cos(a1) * 1.6, 0, Math.sin(a1) * 1.6); }
+  stage.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.55 })));
+  const ring = []; for (let i = 0; i < 128; i++) { const a0 = i / 128 * Math.PI * 2, a1 = (i + 1) / 128 * Math.PI * 2; ring.push(Math.cos(a0) * 1.7, 0.01, Math.sin(a0) * 1.7, Math.cos(a1) * 1.7, 0.01, Math.sin(a1) * 1.7); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
-  const rr = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: RED })); rr.position.y = -0.01; scene.add(rr);
+  stage.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xe8201a })));
 })();
-
-// Centre axis, dashed, like a CAD centreline.
-const axisGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(0, 9, 0)]);
-const axis = new THREE.Line(axisGeo, new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
+const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
 axis.computeLineDistances(); scene.add(axis);
-
-// Dust: a few drifting square-ish motes for depth.
 const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = [];
-for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 16; dustPos[i * 3 + 1] = Math.random() * 9; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 16; dustSeed.push(Math.random() * 6.28); }
+for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false })); scene.add(dust);
+scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false })));
 
-// Callout labels
-const tags = Object.keys(TAGS).map(id => {
-  const el = document.createElement('div'); el.className = 'arm-tag'; el.textContent = TAGS[id]; tagBox.appendChild(el);
-  return { el, part: parts.find(q => q.id === +id) };
-});
+// ---------- models ----------
+const models = DEFS.map(d => ({ def: d, ready: false }));
+function seeded(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
-let W = 1, H = 1, dpr = 1;
+async function loadModel(M) {
+  const [meta, buf] = await Promise.all([fetch(M.def.file + '.json').then(r => r.json()), fetch(M.def.file + '.bin').then(r => r.arrayBuffer())]);
+  M.meta = meta;
+  M.spin = new THREE.Group(); M.rig = new THREE.Group(); M.spin.add(M.rig); scene.add(M.spin);
+  M.rig.position.set(-meta.pv[0], 0, -meta.pv[1]);
+  M.parts = [];
+  meta.parts.forEach((p, i) => {
+    const grp = new THREE.Group();
+    const part = { grp, big: !!p.big, m: new THREE.Vector3(...p.m), d: new THREE.Vector3(...(p.d || [0, 0, 0])), x: new THREE.Vector3(...(p.x || [0, 0, 0])), pi: p.p === undefined ? -1 : p.p, glass: !!p.g };
+    let lo, hi;
+    if (p.bd) {                                           // flat PCB: box + textured faces
+      const b = p.bd, w = b.x1 - b.x0, dd = b.z1 - b.z0, t = b.y1 - b.y0;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, t * 0.98, dd), new THREE.MeshStandardMaterial({ color: 0x0d3821, roughness: 0.6 }));
+      body.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); grp.add(body);
+      [['top', b.tex, 1], ['bot', b.bot, -1]].forEach(([k, file, s]) => {
+        const g = new THREE.PlaneGeometry(w, dd); g.rotateX(-Math.PI / 2 * s);
+        const tex = texLoader.load(file); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+        const pl = new THREE.Mesh(g, mt);
+        pl.position.set((b.x0 + b.x1) / 2, s > 0 ? b.y1 + 0.002 : b.y0 - 0.002, (b.z0 + b.z1) / 2);
+        if (s < 0) { pl.scale.x = -1; pl.material.side = THREE.DoubleSide; }
+        grp.add(pl);
+      });
+      lo = [b.x0, b.y0, b.z0]; hi = [b.x1, b.y1, b.z1];
+    } else {
+      const v = new Int16Array(buf, p.vo, p.nv * 3), cc = new Uint8Array(buf, p.co, p.nv * 3);
+      const pos = new Float32Array(p.nv * 3), col = new Float32Array(p.nv * 3);
+      for (let a = 0; a < p.nv; a++) for (let b = 0; b < 3; b++) { pos[a * 3 + b] = v[a * 3 + b] / 32767 * p.h[b] + p.c[b]; }
+      const c3 = new THREE.Color();
+      for (let a = 0; a < p.nv; a++) { c3.setRGB(cc[a * 3] / 255, cc[a * 3 + 1] / 255, cc[a * 3 + 2] / 255, THREE.SRGBColorSpace); col[a * 3] = c3.r; col[a * 3 + 1] = c3.g; col[a * 3 + 2] = c3.b; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, p.io, p.nt * 3), 1));
+      grp.add(new THREE.Mesh(g, part.glass ? matGlass : matSolid));
+      if (part.big || part.glass) grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 32), part.glass ? edgeGlass : edgeMat));
+      lo = [p.c[0] - p.h[0], p.c[1] - p.h[1], p.c[2] - p.h[2]]; hi = [p.c[0] + p.h[0], p.c[1] + p.h[1], p.c[2] + p.h[2]];
+    }
+    part.lo = new THREE.Vector3(...lo); part.hi = new THREE.Vector3(...hi);
+    // scatter vector for arriving: random direction, bigger for bigger parts' distance from centre
+    const r1 = seeded(i * 3 + 1) - 0.5, r2 = seeded(i * 3 + 2) - 0.5, r3 = seeded(i * 3 + 3) - 0.5;
+    part.sc = new THREE.Vector3(r1 * 14, r2 * 10, r3 * 12);
+    M.rig.add(grp); M.parts.push(part);
+  });
+  // timing: lower parts leave first; hardware (small) rides with its parent but pops out earlier
+  const base = p => (p.pi >= 0 ? M.parts[p.pi] : p);
+  const ys = M.parts.map(p => base(p).m.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  M.parts.forEach(p => { p.delay = 0.12 + 0.28 * ((base(p).m.y - y0) / Math.max(1e-6, y1 - y0)); p.rd = seeded(p.m.x * 91 + p.m.z * 17 + p.m.y * 5); });
+  // framing: assembled and exploded extents
+  const bb0 = new THREE.Box3(), bb1 = new THREE.Box3(), tmp = new THREE.Box3();
+  let r0 = 0, r1 = 0;
+  M.parts.forEach(p => {
+    const disp = p.pi >= 0 ? M.parts[p.pi].d.clone().add(p.x) : p.d;
+    bb0.union(tmp.set(p.lo, p.hi)); bb1.union(tmp.set(p.lo.clone().add(disp), p.hi.clone().add(disp)));
+    [[p.lo, p.hi, 0], [p.lo.clone().add(disp), p.hi.clone().add(disp), 1]].forEach(([l, h, e]) => {
+      const rr = Math.max(Math.hypot(l.x - meta.pv[0], l.z - meta.pv[1]), Math.hypot(h.x - meta.pv[0], h.z - meta.pv[1]), Math.hypot(l.x - meta.pv[0], h.z - meta.pv[1]), Math.hypot(h.x - meta.pv[0], l.z - meta.pv[1]));
+      if (e) r1 = Math.max(r1, rr); else r0 = Math.max(r0, rr);
+    });
+  });
+  M.fit = { y0: [bb0.min.y, bb0.max.y], y1: [bb1.min.y, bb1.max.y], r0, r1 };
+  M.ready = true;
+}
+
+const aspectOf = () => Math.max(0.5, innerWidth / innerHeight);
+function distFor(h, r, fillV, fillH) {   // distance so height h and half-width r fit
+  const vh = 2 * Math.tan(THREE.MathUtils.degToRad(14));
+  return Math.max(h / (vh * fillV), (2 * r) / (vh * aspectOf() * fillH));
+}
+
+// ---------- state ----------
+let W = 1, H = 1;
 function size() {
-  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.75);
-  renderer.setPixelRatio(dpr); renderer.setSize(W, H, false);
+  W = innerWidth; H = innerHeight;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.75)); renderer.setSize(W, H, false);
   cam.aspect = W / H; cam.updateProjectionMatrix();
 }
 size(); addEventListener('resize', size);
-
 let mx = 0, my = 0, sx = 0, sy = 0;
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; } }, { passive: true });
 
-const look = new THREE.Vector3(), tmp = new THREE.Vector3();
+let paused = false;
+pauseBtn.addEventListener('click', () => { paused = !paused; pauseBtn.setAttribute('aria-pressed', paused); pauseBtn.textContent = paused ? 'Spin: off' : 'Spin: on'; });
+
+const look = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const t0 = performance.now();
-let last = t0, yaw = 0.5, shownN = -1;
+let last = t0, yaw = 0.6, Ss = 0, shown = '';
+
+// stage parameter of model k at scroll S (in viewports): <0 arriving, 0..1 exploding, >1 flying through
+function stageOf(k, S) {
+  const x = S - starts[k], d = DEFS[k];
+  if (x < 0) return k === 0 ? 0 : -clamp01(-x / A);
+  if (x < d.hold) return 0;
+  if (x < d.hold + E) return (x - d.hold) / E;
+  return 1 + (x - d.hold - E) / X;
+}
+
+function pose(M, s, k, now) {
+  const g = M.spin;
+  const p = clamp01(s), e = ease(p);
+  M.parts.forEach((q, i) => {
+    const t = ease(clamp01((p * 1.35 - q.delay) / 0.65));
+    const pos = q.grp.position;
+    if (q.pi < 0) pos.copy(q.d).multiplyScalar(t);
+    else {
+      const par = M.parts[q.pi], pt = ease(clamp01((p * 1.35 - par.delay) / 0.65));
+      pos.copy(par.d).multiplyScalar(pt).addScaledVector(q.x, ease(clamp01((p - 0.02) / 0.4)));   // screws and horns leave first
+    }
+    if (s < 0) pos.addScaledVector(q.sc, Math.pow(-s, 1.6));                                      // arriving: converge from scatter
+    else if (s > 1) { const f = s - 1; pos.addScaledVector(tmpV.copy(q.m).setY(0).normalize().multiplyScalar(5 + 6 * q.rd), f * f); }
+  });
+  let z = 0;
+  if (s < 0) z = -34 * Math.pow(-s, 1.3);
+  else if (s > 1) z = 30 * Math.pow(s - 1, 1.5);
+  g.position.set(0, 0, z);
+  g.rotation.y = yaw + k * 0.9 + e * 1.0;
+  g.visible = s > -1.01 && s < 2.05;
+}
 
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (view.hidden || document.hidden) return;
-  const vh = innerHeight, sc = scrollY;
-  const fade = 1 - clamp01((sc - vh * 0.95) / (vh * 0.45));
+  const vh = innerHeight;
+  const S = scrollY / vh;
+  const fade = 1 - clamp01((S - total) / 0.4);
   bg.style.visibility = fade <= 0.01 ? 'hidden' : 'visible';
   if (fade <= 0.01) return;
   bg.style.opacity = fade.toFixed(3);
 
-  const intro = still ? 0 : 1 - ease(clamp01((now - t0 - 500) / 2600));       // starts pulled apart, snaps together
-  const p = Math.max(clamp01(sc / (vh * 0.9)), 0.55 * intro);
-  const copy = 1 - clamp01((p - 0.12) / 0.45);
-  view.style.setProperty('--copy', copy.toFixed(3)); view.classList.toggle('apart', copy < 0.3);
-  const e = ease(p);
-
-  const tp = parts.map(q => ease(clamp01((p * 1.3 - q.delay) / 0.7)));
-  parts.forEach((q, n) => {
-    if (q.big) q.grp.position.copy(q.d).multiplyScalar(tp[n]);
-    else q.grp.position.copy(q.parent.d).multiplyScalar(tp[q.pi]).addScaledVector(q.extra, ease(clamp01((p - 0.05) / 0.6)));
-  });
-  axis.material.opacity = 0.45 * clamp01(p * 3);
-
-  if (!still) yaw += dt * lerp(0.28, 0.5, e);
+  Ss += (S - Ss) * Math.min(1, dt * 9);                                // scrub smoothing
+  const intro = still ? 0 : 1 - ease(clamp01((now - t0 - 400) / 2400));
+  if (!still && !paused) yaw += dt * 0.32;
   sx += (mx - sx) * 0.05; sy += (my - sy) * 0.05;
-  spin.rotation.y = yaw + e * 1.1;
 
-  const ce = ease(clamp01(p * 1.5));   // camera leads the parts so nothing clips
-  const el = lerp(0.2, 0.3, ce) + sy * 0.1, az = sx * 0.25;
-  const R = lerp(9, 17, ce) * (W < 900 ? 1.25 : 1);
-  look.set(0, lerp(1.25, 3.7, ce), 0);
-  cam.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
-  cam.lookAt(look);
-  if (W >= 900) cam.setViewOffset(W, H, -W * 0.19 * (1 - e), 0, W, H); else cam.setViewOffset(W, H, 0, H * 0.08, W, H);
+  // which model is in front
+  let act = 0;
+  for (let k = 0; k < DEFS.length; k++) if (Ss >= starts[k] - A * 0.4) act = k;
+  models.forEach((M, k) => {
+    if (!M.ready) return;
+    let s = stageOf(k, Ss);
+    if (k === 0 && intro > 0 && Ss < 0.05) s = -0.6 * intro;
+    pose(M, s, k, now); M.s = s;
+  });
+  const M = models[act], sA = M.ready ? M.s : 0;
 
-  const da = dustPos; for (let i = 0; i < dustN; i++) { da[i * 3 + 1] += dt * 0.12; if (da[i * 3 + 1] > 9) da[i * 3 + 1] = 0; da[i * 3] += Math.sin(now / 4000 + dustSeed[i]) * dt * 0.05; }
+  // camera: fit the active model's assembled frame, then its exploded frame
+  if (M.ready) {
+    const ce = ease(clamp01(sA * 1.4)), f = M.fit;
+    const sm = small(), R0 = distFor(f.y0[1] - f.y0[0], f.r0, sm ? 0.45 : 0.6, sm ? 0.95 : 0.5), R1 = distFor(f.y1[1] - f.y1[0], f.r1, sm ? 0.55 : 0.74, sm ? 1 : 0.78);
+    const R = lerp(R0, R1, ce) * (small() ? 1.15 : 1);
+    look.set(0, lerp((f.y0[0] + f.y0[1]) / 2, (f.y1[0] + f.y1[1]) / 2, ce), 0);
+    const el = lerp(M.def.el, M.def.el + 0.12, ce) + sy * 0.1, az = sx * 0.25;
+    scene.fog.near = R + 4; scene.fog.far = R + 26;
+    cam.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
+    cam.lookAt(look);
+    const off = small() ? 0 : 0.19 * (1 - ce);
+    if (small()) cam.setViewOffset(W, H, 0, H * 0.08 * (1 - ce), W, H); else cam.setViewOffset(W, H, -W * off, 0, W, H);
+    stage.position.y = lerp(stage.position.y, M.meta.fl, 0.12);
+    axis.material.opacity = 0.4 * clamp01(sA * 3) * (sA > 1 ? 0 : 1);
+    // HUD
+    hudName.textContent = String(act + 1).padStart(2, '0') + ' · ' + M.def.name;
+    const n = Math.round(clamp01(sA) * 100), txt = 'EXPLODE ' + String(n).padStart(3, '0') + '%';
+    if (txt !== shown) { shown = txt; hudNum.textContent = txt; hudBar.style.width = n + '%'; }
+  }
+  const da = dustPos; for (let i = 0; i < dustN; i++) { da[i * 3 + 1] += dt * 0.12; if (da[i * 3 + 1] > 10) da[i * 3 + 1] = -3; da[i * 3] += Math.sin(now / 4000 + dustSeed[i]) * dt * 0.05; }
   dustGeo.attributes.position.needsUpdate = true;
-
   renderer.render(scene, cam);
 
-  // HUD + callouts
-  const n = Math.round(p * 100);
-  if (n !== shownN) { shownN = n; hudNum.textContent = 'EXPLODE ' + String(n).padStart(3, '0') + '%'; hudBar.style.width = n + '%'; }
-  const showTags = W >= 900 && p > 0.8;
-  tags.forEach(t => {
-    if (!showTags) { t.el.style.opacity = 0; return; }
-    tmp.copy(t.part.c); t.part.grp.localToWorld(tmp);
-    tmp.project(cam);
-    t.el.style.opacity = ((p - 0.8) / 0.2).toFixed(2);
-    t.el.style.transform = `translate(${((tmp.x + 1) / 2 * W).toFixed(1)}px, ${((1 - tmp.y) / 2 * H).toFixed(1)}px)`;
+  // hero copy fades as the arm comes apart; chapter captions follow each model
+  view.style.setProperty('--copy', (1 - clamp01((Ss - 0.12) / 0.35)).toFixed(3));
+  chaps.forEach((c, k) => {
+    const x = Ss - starts[k], hold = DEFS[k].hold;
+    const inn = k === 0 ? clamp01((x - 0.5 * hold) / 0.25) : clamp01((x + 0.15) / 0.25);
+    const out = 1 - clamp01((x - hold - E - 0.02) / 0.18);
+    const o = Math.min(inn, out);
+    c.style.opacity = o.toFixed(3); c.style.transform = `translateY(${((1 - o) * 18).toFixed(1)}px)`;
+    c.style.pointerEvents = o > 0.6 ? 'auto' : 'none'; c.style.visibility = o > 0.01 ? 'visible' : 'hidden';
   });
+  view.classList.toggle('apart', Ss > 0.3);
 }
-requestAnimationFrame(frame);
+
+// load the first model, show it, then fetch the rest in the background
+await loadModel(models[0]);
 bg.classList.add('live');
+requestAnimationFrame(frame);
+// Other models load on demand: the next one as soon as the current one is on screen, never all at once.
+const loading = new Set();
+function want(k) { const M = models[k]; if (!M || M.ready || loading.has(k)) return; loading.add(k); loadModel(M).catch(() => {}); }
+setInterval(() => { const S = scrollY / innerHeight; for (let k = 1; k < models.length; k++) if (S > starts[k] - 2.2) want(k); }, 400);
+setTimeout(() => want(1), 2500);   // warm the next chapter while the first is still on screen

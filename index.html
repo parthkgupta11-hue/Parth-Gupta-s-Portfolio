@@ -106,6 +106,15 @@ html { -webkit-tap-highlight-color: transparent; }
 .hero-sub b { color: var(--fg); font-weight: 500; }
 .frame { display: block; text-decoration: none; border: var(--bw) solid var(--line); background: var(--surface); box-shadow: 12px 12px 0 var(--shade); }
 .frame img { width: 100%; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 40%; border-bottom: var(--bw) solid var(--line-in); }
+.frame .arm-stage { position: relative; aspect-ratio: 5 / 4; background: var(--surface); border-bottom: var(--bw) solid var(--line-in); overflow: hidden; }
+.frame .arm-stage img { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; border-bottom: 0; }
+.frame .arm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 0.4s; }
+.arm-frame.live .arm-stage canvas { opacity: 1; }
+.arm-frame.live .arm-stage img { visibility: hidden; }
+@media (min-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .hero-grid.arm-run { align-items: start; min-height: calc(560px + 60vh); }
+  .arm-run .arm-frame { position: sticky; top: calc(var(--nav-h, 72px) + 28px); }
+}
 .frame .fcap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1rem; padding: 0.8rem 1rem; font: 700 0.78rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
 .frame .fcap span:last-child { color: var(--muted); }
 @media (hover: hover) { .frame.lift:hover { box-shadow: 15px 15px 0 var(--shade-up); } }
@@ -345,16 +354,19 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
 <!-- HOME -->
 <div class="view" data-view="home">
   <header class="hero">
-    <div class="wrap hero-grid">
+    <div class="wrap hero-grid arm-run">
       <div class="hero-copy">
         <p class="eyebrow">Parth Gupta · Class of 2028</p>
         <h1>Engineering <span class="hl">Portfolio</span></h1>
         <p class="hero-sub">Mechanical design, custom PCBs and ROS 2, with a lot of 3D printing in between.</p>
         <div class="actions"><a class="btn pri lift" href="#work">See the work <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a><a class="btn lift" href="#skills">Skills</a></div>
       </div>
-      <a class="frame lift" href="#oxmaint">
-        <img src="img/go2-jetson.jpg" width="1200" height="1600" fetchpriority="high" alt="Jetson Orin Nano board and a DC-DC converter wired onto the back of a Unitree Go2 Air">
-        <span class="fcap"><span>Unitree Go2 · Jetson back plate</span><span>Oxmaint AI</span></span>
+      <a class="frame lift arm-frame" href="#personal" aria-label="Robotic arm, exploded CAD view. Opens the robotic arm project.">
+        <div class="arm-stage">
+          <img src="img/robot-arm.jpg" width="1200" height="1600" fetchpriority="high" alt="Red 3D printed robotic arm with black servos and a two-finger gripper on a workbench">
+          <canvas aria-hidden="true"></canvas>
+        </div>
+        <span class="fcap"><span>Robotic arm · exploded CAD</span><span class="arm-hint">Scroll to explode</span></span>
       </a>
     </div>
   </header>
@@ -844,6 +856,14 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
   </div>
 </dialog>
 
+<script type="module">
+  // The exploded-view arm loads once the page is idle; if WebGL or the module fails, the photo stays.
+  (function () {
+    var f = document.querySelector('.arm-frame'); if (!f) return;
+    var go = function () { import('./arm.js').catch(function () {}); };
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 2000 }); else setTimeout(go, 600);
+  })();
+</script>
 <script>
 (function () {
   var pages = ['home', 'tsa', 'prints', 'oxmaint', 'personal', 'skills'];

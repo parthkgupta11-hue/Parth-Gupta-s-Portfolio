@@ -173,7 +173,7 @@ let paused = false;   // idle spin is always on
 
 // Auto-scroll is always on: it glides through the story (about 40 s). Any wheel, touch or key press takes over,
 // and it picks up again after a few idle seconds, until the story ends.
-let auto = false, ap = 0, resume = 0;
+let auto = false, ap = 0, resume = 0, sp = 0;
 const arm = () => { if (!still && scrollY / innerHeight < total + 0.05) { ap = scrollY; auto = true; } };
 ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, () => { auto = false; clearTimeout(resume); resume = setTimeout(arm, 5000); }, { passive: true }));
 setTimeout(arm, 3500);
@@ -219,14 +219,21 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (view.hidden || document.hidden) return;
   const vh = innerHeight;
-  if (auto) { if (scrollY / vh >= total + 0.05) auto = false; else { if (Math.abs(ap - scrollY) > 3) ap = scrollY; ap += vh * 0.1 * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' }); } }
-  const S = scrollY / vh;
+  if (auto) {
+    if (scrollY / vh >= total + 0.05) auto = false;
+    else {
+      if (Math.abs(ap - scrollY) > 3) ap = scrollY;
+      sp += (0.14 - sp) * Math.min(1, dt * 1.5);                         // ease in to cruising speed
+      ap += vh * sp * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' });
+    }
+  } else sp = 0;
+  const S = auto ? ap / vh : scrollY / vh;          // while gliding, use the exact float position (the page scroll is rounded to whole pixels)
   const fade = 1 - clamp01((S - total) / 0.4);
   bg.style.visibility = fade <= 0.01 ? 'hidden' : 'visible';
   if (fade <= 0.01) return;
   bg.style.opacity = fade.toFixed(3);
 
-  Ss += (S - Ss) * Math.min(1, dt * 9);                                // scrub smoothing
+  Ss += (S - Ss) * (1 - Math.exp(-dt * 10));                                // scrub smoothing
   const intro = still ? 0 : 1 - ease(clamp01((now - t0 - 400) / 2400));
   if (!still && !paused) yaw += dt * 0.32;
   sx += (mx - sx) * 0.05; sy += (my - sy) * 0.05;

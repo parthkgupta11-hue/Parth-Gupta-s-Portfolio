@@ -15,13 +15,13 @@ const small = () => innerWidth < 900;
 
 // Chapters. el = camera elevation (radians); az = resting azimuth.
 const DEFS = [
-  { id: 'arm', file: 'arm', name: 'Robotic arm', el: 0.2, hold: 0.45 },
-  { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3 },
-  { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3 },
+  { id: 'arm', file: 'arm', name: 'Robotic arm', el: 0.2, hold: 0.45, glow: [232, 32, 26] },
+  { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3, glow: [226, 150, 40] },
+  { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3, glow: [40, 130, 255] },
 ];
 const E = 0.55, X = 0.35, A = 0.5;                       // explode, fly-through and arrive lengths, in viewports of scroll
 const starts = []; let total = 0;
-DEFS.forEach(d => { starts.push(total); total += d.hold + E + X; });
+DEFS.forEach((d, k) => { total += k ? A : 0; starts.push(total); total += d.hold + E + X; });   // each model arrives only after the previous one has fully left
 document.documentElement.style.setProperty('--run', total.toFixed(2));
 
 const ease = t => t * t * (3 - 2 * t);
@@ -65,6 +65,7 @@ const texLoader = new THREE.TextureLoader();
 
 // Stage: polar floor grid, red ring, dashed axis, dust.
 const stage = new THREE.Group(); scene.add(stage);
+let gridMat, ringMat, dustMat;
 (function () {
   const pts = [], R = 10, seg = 96;
   for (let r = 1; r <= R; r++) for (let i = 0; i < seg; i++) {
@@ -73,17 +74,17 @@ const stage = new THREE.Group(); scene.add(stage);
   }
   for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; pts.push(0, 0, 0, Math.cos(a) * R, 0, Math.sin(a) * R); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  stage.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.55 })));
+  gridMat = new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.55 }); stage.add(new THREE.LineSegments(g, gridMat));
   const ring = []; for (let i = 0; i < 128; i++) { const a0 = i / 128 * Math.PI * 2, a1 = (i + 1) / 128 * Math.PI * 2; ring.push(Math.cos(a0) * 1.7, 0.01, Math.sin(a0) * 1.7, Math.cos(a1) * 1.7, 0.01, Math.sin(a1) * 1.7); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
-  stage.add(new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xe8201a })));
+  ringMat = new THREE.LineBasicMaterial({ color: 0xe8201a }); stage.add(new THREE.LineSegments(rg, ringMat));
 })();
 const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
 axis.computeLineDistances(); scene.add(axis);
 const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = [];
 for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false })));
+dustMat = new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false }); scene.add(new THREE.Points(dustGeo, dustMat));
 
 // ---------- models ----------
 const models = DEFS.map(d => ({ def: d, ready: false }));
@@ -179,6 +180,7 @@ setTimeout(arm, 3500);
 
 const look = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const t0 = performance.now();
+const theme = DEFS[0].glow.slice(); let glowKey = '';
 let last = t0, yaw = 0.6, Ss = 0, shown = '';
 
 // stage parameter of model k at scroll S (in viewports): <0 arriving, 0..1 exploding, >1 flying through
@@ -206,7 +208,7 @@ function pose(M, s, k, now) {
   });
   let z = 0;
   if (s < 0) z = -34 * Math.pow(-s, 1.3);
-  else if (s > 1) z = 30 * Math.pow(s - 1, 1.5);
+  else if (s > 1) z = 48 * Math.pow(s - 1, 1.5);
   g.position.set(0, 0, z);
   g.rotation.y = yaw + k * 0.9 + e * 1.0;
   g.visible = s > -1.01 && s < 2.05;
@@ -231,7 +233,16 @@ function frame(now) {
 
   // which model is in front
   let act = 0;
-  for (let k = 0; k < DEFS.length; k++) if (Ss >= starts[k] - A * 0.4) act = k;
+  for (let k = 0; k < DEFS.length; k++) if (Ss >= starts[k] - A) act = k;
+  // background theme follows the model in front, blended smoothly
+  const tg = DEFS[act].glow; theme.forEach((v, i) => theme[i] += (tg[i] - v) * Math.min(1, dt * 3));
+  const gl = theme.map(Math.round).join(',');
+  if (gl !== glowKey) {
+    glowKey = gl; bg.style.setProperty('--glow', gl);
+    const c = theme.map(v => v / 255);
+    ringMat.color.setRGB(...c); rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
+    gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
+  }
   models.forEach((M, k) => {
     if (!M.ready) return;
     let s = stageOf(k, Ss);

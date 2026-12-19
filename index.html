@@ -107,7 +107,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .frame { display: block; text-decoration: none; border: var(--bw) solid var(--line); background: var(--surface); box-shadow: 12px 12px 0 var(--shade); }
 .frame img { width: 100%; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 40%; border-bottom: var(--bw) solid var(--line-in); }
 /* Hero: the arm is a fixed background layer behind the page copy. */
-.arm-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 60% at 70% 58%, rgba(232, 32, 26, 0.2), transparent 70%); }
+.arm-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 60% at 70% 58%, rgba(var(--glow, 232, 32, 26), 0.2), transparent 70%); }
 .arm-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s; }
 .arm-bg.live canvas { opacity: 1; }
 .arm-scrim { position: absolute; inset: 0; opacity: var(--copy, 1); background: linear-gradient(90deg, rgba(10, 10, 10, 0.94) 0, rgba(10, 10, 10, 0.72) 30%, rgba(10, 10, 10, 0) 58%), linear-gradient(0deg, var(--bg) 0, transparent 22%); }
@@ -135,7 +135,7 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (max-width: 899px) {
   .view[data-view="home"] .hero-grid { align-items: flex-end; padding-bottom: 2.5rem; }
   .arm-scrim { background: linear-gradient(0deg, rgba(10, 10, 10, 0.96) 0, rgba(10, 10, 10, 0.8) 38%, rgba(10, 10, 10, 0) 62%); }
-  .arm-bg { background: radial-gradient(ellipse 70% 40% at 50% 30%, rgba(232, 32, 26, 0.2), transparent 70%); }
+  .arm-bg { background: radial-gradient(ellipse 70% 40% at 50% 30%, rgba(var(--glow, 232, 32, 26), 0.2), transparent 70%); }
   .arm-hud-l { display: none; }
 .arm-hud { display: none !important; }
   .arm-hud { bottom: auto; top: calc(var(--nav-h) + 14px); }

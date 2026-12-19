@@ -140,29 +140,17 @@ html { -webkit-tap-highlight-color: transparent; }
 .bgx-fire .wash { position: absolute; inset: 0; background: radial-gradient(ellipse 55% 55% at 20% 62%, rgba(255, 40, 50, 0.32), transparent 70%), radial-gradient(ellipse 55% 55% at 80% 62%, rgba(40, 110, 255, 0.34), transparent 70%); animation: flash 1.4s steps(1) infinite; mix-blend-mode: screen; }
 @keyframes lane { to { transform: translateY(220px); } }
 @keyframes flash { 0%, 100% { opacity: 1; } 25% { opacity: 0.25; } 50% { opacity: 0.9; } 75% { opacity: 0.2; } }
-/* one integrated backdrop behind all three models */
+/* soft spotlights under each model (intensity follows that model's explode amount via --g0..2) */
 .bgx { display: none; }
-.bgx-all { display: none; position: absolute; inset: 0; opacity: 0; background:
-  radial-gradient(ellipse 30% 55% at 16% 62%, rgba(232, 32, 26, 0.26), transparent 72%),
-  radial-gradient(ellipse 30% 55% at 50% 62%, rgba(226, 150, 40, 0.24), transparent 72%),
-  radial-gradient(ellipse 30% 55% at 84% 62%, rgba(40, 130, 255, 0.28), transparent 72%),
-  linear-gradient(rgba(150, 190, 255, 0.07) 1px, transparent 1px) 0 0 / 80px 80px,
-  linear-gradient(90deg, rgba(150, 190, 255, 0.07) 1px, transparent 1px) 0 0 / 80px 80px,
-  linear-gradient(rgba(150, 190, 255, 0.04) 1px, transparent 1px) 0 0 / 16px 16px,
-  linear-gradient(90deg, rgba(150, 190, 255, 0.04) 1px, transparent 1px) 0 0 / 16px 16px,
-  linear-gradient(#05070d, #0a0f1c 55%, #05070d); }
-.bgx-all::before { content: ""; position: absolute; left: 0; right: 0; top: 63%; height: 1px; background: linear-gradient(90deg, transparent, rgba(190, 210, 255, 0.35) 15%, rgba(190, 210, 255, 0.35) 85%, transparent); }
-.bgx-all::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0 33.2%, rgba(255, 255, 255, 0.07) 33.2% 33.3%, transparent 33.3% 66.6%, rgba(255, 255, 255, 0.07) 66.6% 66.7%, transparent 66.7%); }
+.bgx-all { position: absolute; inset: 0; opacity: 0; background:
+  radial-gradient(ellipse 22% 38% at 16% 58%, rgba(232, 32, 26, var(--g0, 0.1)), transparent 100%),
+  radial-gradient(ellipse 22% 38% at 50% 58%, rgba(226, 150, 40, var(--g1, 0.1)), transparent 100%),
+  radial-gradient(ellipse 22% 38% at 84% 58%, rgba(40, 130, 255, var(--g2, 0.1)), transparent 100%); }
 @media (max-width: 899px) {
   .bgx-all { background:
-    radial-gradient(ellipse 60% 14% at 50% 17%, rgba(232, 32, 26, 0.26), transparent 72%),
-    radial-gradient(ellipse 60% 14% at 50% 50%, rgba(226, 150, 40, 0.24), transparent 72%),
-    radial-gradient(ellipse 60% 14% at 50% 83%, rgba(40, 130, 255, 0.28), transparent 72%),
-    linear-gradient(rgba(150, 190, 255, 0.07) 1px, transparent 1px) 0 0 / 60px 60px,
-    linear-gradient(90deg, rgba(150, 190, 255, 0.07) 1px, transparent 1px) 0 0 / 60px 60px,
-    linear-gradient(#05070d, #0a0f1c 55%, #05070d); }
-  .bgx-all::before { display: none; }
-  .bgx-all::after { background: linear-gradient(transparent 0 33.2%, rgba(255, 255, 255, 0.07) 33.2% 33.3%, transparent 33.3% 66.6%, rgba(255, 255, 255, 0.07) 66.6% 66.7%, transparent 66.7%); }
+    radial-gradient(ellipse 55% 11% at 50% 17%, rgba(232, 32, 26, var(--g0, 0.1)), transparent 100%),
+    radial-gradient(ellipse 55% 11% at 50% 50%, rgba(226, 150, 40, var(--g1, 0.1)), transparent 100%),
+    radial-gradient(ellipse 55% 11% at 50% 83%, rgba(40, 130, 255, var(--g2, 0.1)), transparent 100%); }
 }
 .arm-wipe { display: none; }
 @media (prefers-reduced-motion: reduce) { .bgx-fire .road b, .bgx-fire .wash { animation: none; } }

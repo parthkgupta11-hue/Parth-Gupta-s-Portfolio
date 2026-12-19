@@ -270,6 +270,7 @@ function frame(now) {
     if (!M.ready) return;
     const P = panel(k), cm = cams[k], e = eOf(k, Ss), c = DEFS[k].glow.map(v => v / 255), st = stages[k];
     M.s = e;
+    if (uni) uni.style.setProperty('--g' + k, (0.09 + 0.13 * e).toFixed(3));
     M.spin.visible = true;
     st.ringMat.color.setRGB(...c); st.gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
     rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75));

@@ -21,7 +21,7 @@ const DEFS = [
 ];
 // Split screen: all three models share one timeline, side by side. They hold assembled, explode together (slightly staggered
 // left to right) and reassemble.
-const HOLD = 0.35, E = 1.1, REST = 0.35, STAG = 0.12;
+const HOLD = 0.75, E = 1.1, REST = 0.35, STAG = 0;
 const total = HOLD + E + REST + STAG * (DEFS.length - 1);
 document.documentElement.style.setProperty('--run', total.toFixed(2));
 
@@ -75,7 +75,7 @@ function makeStage() {
   }
   for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; pts.push(0, 0, 0, Math.cos(a) * R, 0, Math.sin(a) * R); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  gridMat = new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.55 }); stage.add(new THREE.LineSegments(g, gridMat));
+  gridMat = new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.2 }); stage.add(new THREE.LineSegments(g, gridMat));
   const ring = []; for (let i = 0; i < 128; i++) { const a0 = i / 128 * Math.PI * 2, a1 = (i + 1) / 128 * Math.PI * 2; ring.push(Math.cos(a0) * 1.7, 0.01, Math.sin(a0) * 1.7, Math.cos(a1) * 1.7, 0.01, Math.sin(a1) * 1.7); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
   ringMat = new THREE.LineBasicMaterial({ color: 0xe8201a }); stage.add(new THREE.LineSegments(rg, ringMat));
@@ -158,6 +158,7 @@ function distFor(h, r, fillV, fillH, asp) {   // distance so height h and half-w
 }
 
 // Themed backdrops (CSS layers, one per model) crossfade with the palette sweep.
+const uni = bg.querySelector('.bgx-all');
 const bgLayers = [...bg.querySelectorAll('.bgx')];
 let bgKey = '';
 function themeBg(pa, pe) {
@@ -259,6 +260,8 @@ function frame(now) {
 
   const da = dustPos; for (let i = 0; i < dustN; i++) { da[i * 3 + 1] += dt * 0.12; if (da[i * 3 + 1] > 10) da[i * 3 + 1] = -3; da[i * 3] += Math.sin(now / 4000 + dustSeed[i]) * dt * 0.05; }
   dustGeo.attributes.position.needsUpdate = true;
+  const reveal = still ? 1 : ease(clamp01((Ss - 0.08) / 0.4));          // nothing visible on first load; the designs fade in as you scroll
+  canvas.style.opacity = reveal.toFixed(3); if (uni) uni.style.opacity = reveal.toFixed(3);
   renderer.setScissorTest(true); renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.clear();
   models.forEach((M, k) => {
     stages[k].stage.visible = false; if (M.spin) M.spin.visible = false;

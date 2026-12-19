@@ -84,10 +84,10 @@ function makeStage() {
 const stages = DEFS.map(makeStage), cams = DEFS.map(() => new THREE.PerspectiveCamera(28, 1, 0.1, 90));
 const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
 axis.computeLineDistances();
-const dustN = 110, dustPos = new Float32Array(dustN * 3), dustSeed = [];
+const dustN = 220, dustPos = new Float32Array(dustN * 3), dustSeed = [];
 for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-dustMat = new THREE.PointsMaterial({ color: 0x9aa3b5, size: 0.05, transparent: true, opacity: 0.4, depthWrite: false }); scene.add(new THREE.Points(dustGeo, dustMat));
+dustMat = new THREE.PointsMaterial({ color: 0xd0d8e8, size: 0.11, transparent: true, opacity: 0.8, depthWrite: false, fog: false }); scene.add(new THREE.Points(dustGeo, dustMat));
 
 // ---------- models ----------
 const models = DEFS.map(d => ({ def: d, ready: false }));

@@ -1,7 +1,7 @@
 // Photo wheel: the photos sit around a drum that turns by itself, one photo at a time. It stops while you point at it, drag
 // it, or tab into it, when it is off screen, and for good when you press pause or prefer reduced motion.
 (function () {
-  var motion = window.matchMedia('(prefers-reduced-motion: reduce)'), PHOTO = 3400, CLIP = 8000;
+  var motion = window.matchMedia('(prefers-reduced-motion: reduce)'), PHOTO = 3400;
   var ease = function (t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }, out = function (t) { return 1 - Math.pow(1 - t, 4); };
   var icon = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="' + d + '"/></svg>'; };
 
@@ -41,9 +41,8 @@
       var c = ((Math.round(pos) % N) + N) % N; pos = c; draw(); if (c !== centre) {
         centre = c; items.forEach(function (li, i) { li.inert = i !== c; });
       }
-      clips(); plan();
+      plan();
     }
-    function clips() { items.forEach(function (li, i) { var v = li.querySelector('video'); if (!v) return; if (i === centre && seen && playing && !motion.matches) { v.muted = true; var q = v.play(); if (q) q.catch(function () {}); } else v.pause(); }); }
     function frame(t) {
       raf = 0; if (!anim) return; if (!anim.t0) anim.t0 = t; var f = Math.min(1, (t - anim.t0) / anim.ms); pos = anim.from + (anim.to - anim.from) * anim.ease(f); draw();
       if (f < 1) raf = requestAnimationFrame(frame); else { anim = null; settle(); }
@@ -52,7 +51,7 @@
     function go(d, byHand) { if (byHand) { hold = Date.now() + 6000; bar.querySelector('.w-cap').setAttribute('aria-live', 'polite'); } turnTo(Math.round(anim ? anim.to : pos) + d, byHand ? 550 : 1000, byHand ? out : ease); }
     function plan() {
       clearTimeout(timer); if (!playing || !seen || hover || drag || anim || document.hidden || el.matches(':focus-within') && el.querySelector(':focus-visible') || document.querySelector('dialog[open]')) return;
-      timer = setTimeout(function () { go(1, false); }, Math.max(items[centre] && items[centre].querySelector('video') ? CLIP : PHOTO, hold - Date.now()));
+      timer = setTimeout(function () { go(1, false); }, Math.max(PHOTO, hold - Date.now()));
     }
 
     el.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { hover = true; clearTimeout(timer); } });
@@ -73,8 +72,8 @@
       if (e.target.closest('.shot')) return; var r = stage.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2; if (Math.abs(x) > width / 2) go(x > 0 ? 1 : -1, true);
     }, true);
     new ResizeObserver(layout).observe(stage);
-    if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; clips(); plan(); }, { threshold: 0.4 }).observe(stage); else seen = true;
-    motion.addEventListener && motion.addEventListener('change', function () { playing = !motion.matches; paint(); clips(); plan(); });
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; plan(); }, { threshold: 0.4 }).observe(stage); else seen = true;
+    motion.addEventListener && motion.addEventListener('change', function () { playing = !motion.matches; paint(); plan(); });
     layout(); settle();
   });
 })();

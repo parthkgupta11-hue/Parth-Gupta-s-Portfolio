@@ -227,7 +227,13 @@ export async function mount(el) {
   const spot = () => { v.copy(pivot).applyMatrix4(M.spin.matrixWorld).project(cam); return [v.x * W * s / 2, -v.y * H * s / 2]; };
 
   // ----- actions -----
-  const hint = () => touch.matches ? 'Drag to turn, pinch to zoom, two fingers to move.' : 'Drag to turn, scroll to zoom, right-drag to move.';
+  // Click in, click out: the scroll wheel belongs to the model only after a click on it (the blue frame shows this), and to the
+  // page again after a click anywhere else or Escape.
+  let inside = false;
+  function enter(on) { if (inside === on) return; inside = on; stage.classList.toggle('inside', on); sync(); }
+  document.addEventListener('pointerdown', e => { if (inside && !stage.contains(e.target) && !(el.contains(e.target) && e.target.closest('button'))) enter(false); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') enter(false); });
+  const hint = () => touch.matches ? 'Drag to turn, pinch to zoom, two fingers to move.' : inside ? 'Scroll to zoom, right-drag to move. Click outside to exit.' : 'Drag to turn. Click it to zoom with the scroll wheel.';
   function sync() { swapText(btnText, pGoal ? 'Put it together' : 'Take it apart'); swapText(note, hint()); }
   btn.addEventListener('click', () => { pGoal = pGoal ? 0 : 1; reset(false); sync(); invalidate(); });
   const turn = (a, b = 0) => { yawGoal += a; tiltGoal = Math.min(1.5 - def.el, Math.max(-0.45 - def.el, tiltGoal + b)); bound(); invalidate(); };
@@ -258,6 +264,7 @@ export async function mount(el) {
   const fingers = new Map(); let mode = null, pinch = null;
   const two = () => { const [a, b] = [...fingers.values()], r = stage.getBoundingClientRect(); return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left - W / 2, y: (a.y + b.y) / 2 - r.top - H / 2 }; };
   stage.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') enter(true);
     if (e.target.closest('.mv-tools')) return;
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); stage.classList.add('dragging');
     if (fingers.size === 2) { mode = 'pinch'; pinch = two(); } else if (fingers.size === 1) { mode = e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : 'turn'; if (e.button === 1) e.preventDefault(); if (mode === 'turn') grab(); }
@@ -273,13 +280,10 @@ export async function mount(el) {
   stage.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });   // two fingers: ours, one finger up/down: the page's
   stage.addEventListener('dblclick', e => { if (!e.target.closest('.mv-tools')) zoomBy(2.2, ...fromCentre(e)); });
-  // The wheel zooms whenever the mouse is on the model. It never traps the page: scrolling down with nothing left to zoom
-  // out of scrolls on, and a page scroll that happens to pass over the model is left alone.
-  let pageMoved = -1e9, wheeled = -1e9; addEventListener('scroll', () => { pageMoved = performance.now(); }, { passive: true });
+  // Inside, the wheel never reaches the page, not even when the model is fully zoomed out.
   stage.addEventListener('wheel', e => {
-    const now = performance.now(), mine = now - wheeled < 300;
-    if (!e.ctrlKey) { if (!mine && now - pageMoved < 250) return; if (e.deltaY > 0 && sGoal > 0.999) return; }
-    e.preventDefault(); wheeled = now; const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1); zoomBy(Math.exp(-Math.max(-240, Math.min(240, d)) * 0.0022), ...fromCentre(e));
+    if (!inside) return;
+    e.preventDefault(); const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1); zoomBy(Math.exp(-Math.max(-240, Math.min(240, d)) * 0.0022), ...fromCentre(e));
   }, { passive: false });
 
   // ----- drawing -----

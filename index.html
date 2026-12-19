@@ -111,6 +111,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .mv { margin: 0; min-width: 0; }
 .mv-stage { position: relative; aspect-ratio: 1; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
 .mv-stage.dragging { cursor: grabbing; }
+.mv-stage::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--hi); opacity: 0; pointer-events: none; transition: opacity 0.15s linear; }   /* clicked in: the scroll wheel zooms */
+.mv-stage.inside::after { opacity: 1; }
+.mv-stage.inside .mv-tools { right: 10px; bottom: 10px; }
 .mv-stage > img, .mv-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .mv-stage > img { object-fit: contain; }
 .mv-stage > canvas { visibility: hidden; }
@@ -179,9 +182,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .w-n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 0.5rem; }
 @media (max-width: 520px) { .w-n { display: none; } .w-stage { min-height: 19rem; } }
 /* a block with a 3D viewer keeps viewer and text side by side, and the wheel runs across the full width below */
-.block > .wheel { grid-column: 1 / -1; order: 3; border-top: var(--bw) solid var(--line-in); }
-.block > .wheel .w-stage { min-height: 24rem; }
-@media (max-width: 520px) { .block > .wheel .w-stage { min-height: 19rem; } }
+.block > :is(.wheel, .reel) { grid-column: 1 / -1; order: 3; border-top: var(--bw) solid var(--line-in); }
+.block > :is(.wheel, .reel) .w-stage { min-height: 24rem; }
+@media (max-width: 520px) { .block > :is(.wheel, .reel) .w-stage { min-height: 19rem; } }
 /* inside a project block */
 .media > .mv, .quad .mv { background: var(--bg); padding: 0 1.25rem 0.75rem; }
 .media > .mv + * { border-top: var(--bw) solid var(--line-in); }
@@ -266,9 +269,38 @@ html { -webkit-tap-highlight-color: transparent; }
 .thumbs.sq .shot { aspect-ratio: 1; }
 .media > .shot.sheet { border-top: var(--bw) solid var(--line-in); }
 .media > .shot.sheet:first-child { border-top: 0; }
-.clip { display: flex; justify-content: center; background: #000; border-top: var(--bw) solid var(--line-in); }
-.media > .clip:first-child { border-top: 0; }
-.clip video { display: block; width: 100%; max-height: 520px; object-fit: contain; }
+/* a video: the first frame with a play button, a silent preview while you point at it, the full video on click */
+.clips { display: flex; flex-wrap: wrap; gap: var(--bw); background: var(--line-in); min-width: 0; }
+.clip { flex: calc(var(--ar) * 10) 1 calc(var(--ar) * 11rem); min-width: 0; margin: 0; display: flex; flex-direction: column; background: var(--bg); }
+.clip .shot { flex: 1 1 auto; min-height: 0; aspect-ratio: var(--ar); max-height: 30rem; background: #000; cursor: pointer; overflow: hidden; }
+.clip video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.clip figcaption { min-height: 4.35rem; display: flex; align-items: center; padding: 0.6rem 1rem; border-top: var(--bw) solid var(--line-in); font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.play { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; display: grid; place-items: center; border-radius: 50%; background: var(--fg); color: var(--bg); transition: opacity 0.15s linear, scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+.play svg { width: 28px; height: 28px; }
+.shot:active .play { scale: 0.94; }
+.shot.playing .play { opacity: 0; }
+.media > .clips { border-top: var(--bw) solid var(--line-in); }
+.media > .clips:first-child { border-top: 0; flex: 1; }
+.stack-clips { flex-direction: column; flex-wrap: nowrap; }
+.stack-clips .clip { flex: 1 1 auto; }
+.reel { display: flex; flex-direction: column; min-width: 0; }
+.media > .reel { flex: 1; }
+.reel > .wheel + .clips { border-top: var(--bw) solid var(--line-in); }
+@media (max-width: 699px) { .reel > .wheel + .clips .shot { max-height: 26rem; } .reel > .wheel + .clips video { object-fit: contain; } }
+.reel > .shot { flex: none; aspect-ratio: 1; }
+.reel > .shot + .clips { border-top: var(--bw) solid var(--line-in); }
+.media > .reel .w-n { display: none; }
+@media (min-width: 700px) {
+  .reel { flex-direction: row; }
+  .reel > .shot { flex: 2 1 0; width: auto; min-height: 24rem; aspect-ratio: auto; }
+  .reel > .shot + .clips { flex: 3 1 0; border-top: 0; border-left: var(--bw) solid var(--line-in); }
+  .reel > .shot + .clips .shot { aspect-ratio: auto; max-height: none; }
+  .reel > .wheel + .clips { flex: none; width: 15.5rem; border-top: 0; border-left: var(--bw) solid var(--line-in); }
+  .media > .reel > .wheel + .clips { width: 13rem; }
+  .reel > .wheel + .clips .shot { aspect-ratio: auto; max-height: none; }
+  .reel > .clips:only-child { flex: 1; flex-wrap: nowrap; }
+  .reel > .clips:only-child .clip { flex-basis: 0; }
+}
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--bw); flex: 1; min-width: 0; background: var(--line-in); }
 .pair > * { min-width: 0; }
 .pair .shot { min-height: 260px; background: var(--surface); }
@@ -453,7 +485,7 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="mv-bar">
           <button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button>
           <div class="mv-tabs" role="group" aria-label="Choose a model"><button type="button" disabled data-model="fire" data-label="3D model: my RC firetruck. Arrow keys turn it, plus and minus zoom." data-href="#personal" data-link="About the firetruck" aria-pressed="true">Firetruck</button><button type="button" disabled data-model="arm" data-label="3D model: my robotic arm. Arrow keys turn it, plus and minus zoom." data-href="#personal" data-link="About the robotic arm" aria-pressed="false">Robotic arm</button><button type="button" disabled data-model="manu" data-label="3D model: the puzzle box. Arrow keys turn it, plus and minus zoom." data-href="#tsa" data-link="About the puzzle box" aria-pressed="false">Puzzle box</button></div>
-          <p class="mv-note t-text-swap">Drag to turn, scroll to zoom, right-drag to move.</p>
+          <p class="mv-note t-text-swap">Drag to turn. Click it to zoom with the scroll wheel.</p>
           <a class="mv-link" href="#personal"><span class="t-text-swap">About the firetruck</span></a>
         </div>
       </figure>
@@ -547,19 +579,23 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="media">
           <figure class="mv" data-model="manu">
           <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: the puzzle box. Arrow keys turn it, plus and minus zoom."><img src="img/manu-lines.webp" width="1000" height="1000" alt="Line drawing of the puzzle box" loading="lazy"></div>
-          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn, scroll to zoom, right-drag to move.</p></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn. Click it to zoom with the scroll wheel.</p></div>
           </figure>
         </div>
+        <div class="reel">
         <div class="wheel" data-ar="1.2" style="--ar:1.2" role="group" aria-label="Photos: Manufacturing Prototype">
           <div class="w-stage"><ul class="w-drum">
             <li data-cap="Puzzle box with timer attached"><button class="shot" type="button" data-full="img/puzzle-box-timer.jpg" data-title="Puzzle box with timer attached"><img src="img/puzzle-box-timer.jpg" width="1600" height="1200" alt="Laser-cut plywood tray holding black 3D printed tiles, with a black timer module attached on one side" loading="lazy"></button></li>
-            <li data-cap="The timer counting up"><button class="shot" type="button" data-video="img/timer-count.mp4" data-title="The timer counting up" aria-label="Play video: The timer module counting up on its four-digit display"><video muted playsinline loop preload="none" poster="img/timer-count-poster.jpg" src="img/timer-count-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
             <li data-cap="Timer module beside the box"><button class="shot" type="button" data-full="img/puzzle-box-side.jpg" data-title="Timer module beside the box"><img src="img/puzzle-box-side.jpg" width="1600" height="1200" alt="Timer module showing 00:22 next to the plywood box, which is engraved Attach The Timer Here" loading="lazy"></button></li>
             <li data-cap="Printed tiles"><button class="shot" type="button" data-full="img/puzzle-tiles.jpg" data-title="Printed tiles"><img src="img/puzzle-tiles.jpg" width="1200" height="1600" alt="Pile of black 3D printed tiles with grooves and tabs" loading="lazy"></button></li>
             <li data-cap="Timer electronics"><button class="shot" type="button" data-full="img/puzzle-timer-electronics.jpg" data-title="Timer electronics"><img src="img/puzzle-timer-electronics.jpg" width="1200" height="1600" alt="Arduino Nano Every wired to a four-digit display and a 9V battery" loading="lazy"></button></li>
             <li data-cap="Laser-cut parts"><button class="shot" type="button" data-full="img/puzzle-box-parts.jpg" data-title="Laser-cut parts"><img src="img/puzzle-box-parts.jpg" width="1200" height="1600" alt="Laser-cut plywood box with finger joints and loose wooden strips" loading="lazy"></button></li>
             <li data-cap="Isometric assembly drawing"><button class="shot sheet" type="button" data-full="img/puzzle-assembly-drawing.png" data-title="Isometric assembly drawing"><img src="img/puzzle-assembly-drawing.png" width="2151" height="1521" alt="Isometric assembly drawing of the puzzle box with a numbered parts list" loading="lazy"></button></li>
           </ul></div>
+        </div>
+        <div class="clips">
+          <figure class="clip" style="--ar:0.5625"><button class="shot" type="button" data-video="img/timer-count.mp4" data-title="The timer counting up" aria-label="Play video: The timer module counting up on its four-digit display"><video muted playsinline loop preload="none" poster="img/timer-count-poster.jpg" src="img/timer-count-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>The timer counting up</figcaption></figure>
+        </div>
         </div>
         <div class="body">
           <p class="tag">Manufacturing · Assembly</p>
@@ -627,11 +663,11 @@ dialog.is-closing { transform: scale(0.96); }
 
       <article class="block flip">
         <div class="media">
-        <div class="wheel" data-ar="0.9" style="--ar:0.9" role="group" aria-label="Photos: Bearing Spinner">
-          <div class="w-stage"><ul class="w-drum">
-            <li data-cap="Bearing Spinner"><button class="shot" type="button" data-full="img/bearing-spinner.jpg" data-title="Bearing Spinner"><img src="img/bearing-spinner.jpg" width="1200" height="1600" alt="Blue 3D printed fidget spinner with a printed roller bearing in the center and black rings around it" loading="lazy"></button></li>
-            <li data-cap="Spinning"><button class="shot" type="button" data-video="img/bearing-spinner.mp4" data-title="Spinning" aria-label="Play video: A blue double-stacked fidget spinner being spun on a table"><video muted playsinline loop preload="none" poster="img/bearing-spinner-poster.jpg" src="img/bearing-spinner-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
-          </ul></div>
+        <div class="reel">
+        <button class="shot" type="button" data-full="img/bearing-spinner.jpg" data-title="Bearing Spinner"><img src="img/bearing-spinner.jpg" width="1200" height="1600" alt="Blue 3D printed fidget spinner with a printed roller bearing in the center and black rings around it" loading="lazy"></button>
+        <div class="clips">
+          <figure class="clip" style="--ar:1.7734"><button class="shot" type="button" data-video="img/bearing-spinner.mp4" data-title="Spinning" aria-label="Play video: A blue double-stacked fidget spinner being spun on a table"><video muted playsinline loop preload="none" poster="img/bearing-spinner-poster.jpg" src="img/bearing-spinner-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Spinning</figcaption></figure>
+        </div>
         </div>
         </div>
         <div class="body">
@@ -698,12 +734,14 @@ dialog.is-closing { transform: scale(0.96); }
           <div class="w-stage"><ul class="w-drum">
             <li data-cap="On the dog"><button class="shot" type="button" data-full="img/go2-jetson.jpg" data-title="Jetson Orin Nano and DC-DC converter on the Go2 Air"><img src="img/go2-jetson.jpg" width="1200" height="1600" style="object-position:50% 38%" alt="Jetson Orin Nano board and a DC-DC converter wired onto the back of a Unitree Go2 Air" loading="lazy"></button></li>
             <li data-cap="Back plate drawing"><button class="shot sheet" type="button" data-full="img/dog-back-plate-v2.png" data-title="Dog Back Plate v2 drawing"><img src="img/dog-back-plate-v2.png" width="2400" height="1855" alt="Engineering drawing of the Dog Back Plate v2" loading="lazy"></button></li>
-            <li data-cap="Line follow"><button class="shot" type="button" data-video="img/go2-line-follow.mp4" data-title="Line follow" aria-label="Play video: The Go2 Air following a blue tape line on the floor"><video muted playsinline loop preload="none" poster="img/go2-line-follow-poster.jpg" src="img/go2-line-follow-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
-            <li data-cap="Follow me"><button class="shot" type="button" data-video="img/go2-follow-me.mp4" data-title="Follow me" aria-label="Play video: The Go2 Air walking through a house following a person"><video muted playsinline loop preload="none" poster="img/go2-follow-me-poster.jpg" src="img/go2-follow-me-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
-            <li data-cap="Localizing around a car"><button class="shot fit" type="button" data-video="img/go2-car-localization.mp4" data-title="Localizing around a car" aria-label="Play video: The Go2 Air orbiting a blue Tesla, with its camera view on the left and a top-down map of its estimated position relative to the car on the right"><video muted playsinline loop preload="none" poster="img/go2-car-localization-poster.jpg" src="img/go2-car-localization-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
           </ul></div>
         </div>
         </div>
+        <div class="reel"><div class="clips">
+          <figure class="clip" style="--ar:0.75"><button class="shot" type="button" data-video="img/go2-line-follow.mp4" data-title="Line follow" aria-label="Play video: The Go2 Air following a blue tape line on the floor"><video muted playsinline loop preload="none" poster="img/go2-line-follow-poster.jpg" src="img/go2-line-follow-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Line follow</figcaption></figure>
+          <figure class="clip" style="--ar:0.75"><button class="shot" type="button" data-video="img/go2-follow-me.mp4" data-title="Follow me" aria-label="Play video: The Go2 Air walking through a house following a person"><video muted playsinline loop preload="none" poster="img/go2-follow-me-poster.jpg" src="img/go2-follow-me-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Follow me</figcaption></figure>
+          <figure class="clip" style="--ar:2.6667"><button class="shot fit" type="button" data-video="img/go2-car-localization.mp4" data-title="Localizing around a car" aria-label="Play video: The Go2 Air orbiting a blue Tesla, with its camera view on the left and a top-down map of its estimated position relative to the car on the right"><video muted playsinline loop preload="none" poster="img/go2-car-localization-poster.jpg" src="img/go2-car-localization-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Localizing around a car</figcaption></figure>
+        </div></div>
         <div class="body">
           <p class="tag">Robotics · CAD · Software</p>
           <h3>Unitree Go2 Quadruped</h3>
@@ -736,13 +774,17 @@ dialog.is-closing { transform: scale(0.96); }
       </article>
       <article class="block flip">
         <div class="media">
+        <div class="reel">
         <div class="wheel" data-ar="0.78" style="--ar:0.78" role="group" aria-label="Photos: Unitree R1 Humanoid">
           <div class="w-stage"><ul class="w-drum">
             <li data-cap="Unitree R1"><button class="shot" type="button" data-full="img/unitree-r1.jpg" data-title="Unitree R1"><img src="img/unitree-r1.jpg" width="1200" height="1600" alt="White and navy Unitree R1 humanoid robot standing on a wood floor" loading="lazy"></button></li>
-            <li data-cap="Kung fu moves"><button class="shot" type="button" data-video="img/r1-kungfu.mp4" data-title="Kung fu moves" aria-label="Play video: The Unitree R1 humanoid performing kung fu style moves in a yard"><video muted playsinline loop preload="none" poster="img/r1-kungfu-poster.jpg" src="img/r1-kungfu-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
             <li data-cap="Head camera mount (CAD)"><button class="shot sheet" type="button" data-full="img/r1-head-mount.jpg" data-title="Head camera mount, CAD"><img src="img/r1-head-mount.jpg" width="577" height="738" alt="CAD model of a camera mount sitting on top of the R1 humanoid's orange head" loading="lazy"></button></li>
             <li data-cap="Printed camera mount"><button class="shot" type="button" data-full="img/r1-camera-mount.jpg" data-title="Printed camera mount"><img src="img/r1-camera-mount.jpg" width="787" height="1400" alt="Blue 3D printed camera housing with a black camera on a curved white printed mount, sitting on a desk" loading="lazy"></button></li>
           </ul></div>
+        </div>
+        <div class="clips">
+          <figure class="clip" style="--ar:0.5625"><button class="shot" type="button" data-video="img/r1-kungfu.mp4" data-title="Kung fu moves" aria-label="Play video: The Unitree R1 humanoid performing kung fu style moves in a yard"><video muted playsinline loop preload="none" poster="img/r1-kungfu-poster.jpg" src="img/r1-kungfu-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Kung fu moves</figcaption></figure>
+        </div>
         </div>
         </div>
         <div class="body">
@@ -758,11 +800,9 @@ dialog.is-closing { transform: scale(0.96); }
       </article>
       <article class="block">
         <div class="media">
-        <div class="wheel" data-ar="1.6" style="--ar:1.6" role="group" aria-label="Photos: R1 VR Teleoperation">
-          <div class="w-stage"><ul class="w-drum">
-            <li data-cap="Headset view in Isaac Sim"><button class="shot fit" type="button" data-video="img/vr-session.mp4" data-title="Headset view in Isaac Sim" aria-label="Play video: A simulated R1 humanoid seen from behind on a grid floor in Isaac Sim, raising its arms as the operator moves in the headset"><video muted playsinline loop preload="none" poster="img/vr-session-poster.jpg" src="img/vr-session-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
-            <li data-cap="Walking policy training, iteration 100 (2x)"><button class="shot fit" type="button" data-video="img/r1-training.mp4" data-title="Walking policy training, iteration 100 (2x)" aria-label="Play video: Dozens of simulated R1 humanoids on a grid floor early in walking policy training, many still wobbling"><video muted playsinline loop preload="none" poster="img/r1-training-poster.jpg" src="img/r1-training-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
-          </ul></div>
+        <div class="clips stack-clips">
+          <figure class="clip" style="--ar:1.7778"><button class="shot fit" type="button" data-video="img/vr-session.mp4" data-title="Headset view in Isaac Sim" aria-label="Play video: A simulated R1 humanoid seen from behind on a grid floor in Isaac Sim, raising its arms as the operator moves in the headset"><video muted playsinline loop preload="none" poster="img/vr-session-poster.jpg" src="img/vr-session-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Headset view in Isaac Sim</figcaption></figure>
+          <figure class="clip" style="--ar:1.7778"><button class="shot fit" type="button" data-video="img/r1-training.mp4" data-title="Walking policy training, iteration 100 (2x)" aria-label="Play video: Dozens of simulated R1 humanoids on a grid floor early in walking policy training, many still wobbling"><video muted playsinline loop preload="none" poster="img/r1-training-poster.jpg" src="img/r1-training-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Walking policy training, iteration 100 (2x)</figcaption></figure>
         </div>
         </div>
         <div class="body">
@@ -814,12 +854,20 @@ dialog.is-closing { transform: scale(0.96); }
     <div class="stack">
       <article class="block">
         <div class="media">
+          <figure class="mv" data-model="fire">
+          <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my RC firetruck. Arrow keys turn it, plus and minus zoom."><img src="img/fire-lines.webp" width="1000" height="1000" alt="Line drawing of my RC firetruck" loading="lazy"></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn. Click it to zoom with the scroll wheel.</p></div>
+          </figure>
+        </div>
+        <div class="reel">
         <div class="wheel" data-ar="0.9" style="--ar:0.9" role="group" aria-label="Photos: RC Firetruck">
           <div class="w-stage"><ul class="w-drum">
-            <li data-cap="Driving with the PS5 controller"><button class="shot" type="button" data-video="img/firetruck-drive.mp4" data-title="Driving with the PS5 controller" aria-label="Play video: The RC firetruck driving across a table, controlled with a PS5 controller"><video muted playsinline loop preload="none" poster="img/firetruck-drive-poster.jpg" src="img/firetruck-drive-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
             <li data-cap="Firetruck control PCB"><button class="shot" type="button" data-full="img/firetruck-pcb.jpg" data-title="Firetruck control PCB"><img src="img/firetruck-pcb.jpg" width="1600" height="1200" alt="Green custom PCB with an ESP32 DevKit, XT60 connector, buck converter, stepper connector, buzzer and four LEDs" loading="lazy"></button></li>
             <li data-cap="Bench test with the PS5 controller"><button class="shot" type="button" data-full="img/firetruck-bench.jpg" data-title="Bench test with the PS5 controller"><img src="img/firetruck-bench.jpg" style="object-position:50% 50%" width="720" height="1280" alt="The board wired to a stepper, two drive motors and a battery on a bench, with a PS5 controller and the LED board in hand" loading="lazy"></button></li>
           </ul></div>
+        </div>
+        <div class="clips">
+          <figure class="clip" style="--ar:0.5625"><button class="shot" type="button" data-video="img/firetruck-drive.mp4" data-title="Driving with the PS5 controller" aria-label="Play video: The RC firetruck driving across a table, controlled with a PS5 controller"><video muted playsinline loop preload="none" poster="img/firetruck-drive-poster.jpg" src="img/firetruck-drive-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Driving with the PS5 controller</figcaption></figure>
         </div>
         </div>
         <div class="body">
@@ -849,7 +897,7 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="media">
           <figure class="mv" data-model="arm">
           <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my robotic arm. Arrow keys turn it, plus and minus zoom."><img src="img/arm-lines.webp" width="1000" height="1000" alt="Line drawing of my robotic arm" loading="lazy"></div>
-          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn, scroll to zoom, right-drag to move.</p></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn. Click it to zoom with the scroll wheel.</p></div>
           </figure>
         </div>
         <div class="wheel" data-ar="1.05" style="--ar:1.05" role="group" aria-label="Photos: Robotic Arm">
@@ -938,7 +986,7 @@ dialog.is-closing { transform: scale(0.96); }
       seen.forEach(function (e) {
         if (!e.isIntersecting) return;
         io.unobserve(e.target);
-        import('./arm.js?v=5').then(function (m) { return m.mount(e.target); }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });
+        import('./arm.js?v=6').then(function (m) { return m.mount(e.target); }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });
       });
     }, { rootMargin: '300px' });
     all.forEach(function (el) { io.observe(el); });
@@ -1075,6 +1123,12 @@ dialog.is-closing { transform: scale(0.96); }
     img.alt = (b.querySelector('img') || {}).alt || name; img.src = b.getAttribute('data-full');
     if (img.decode) { var go = false, once = function () { if (!go) { go = true; open(); } }; img.decode().then(once, once); setTimeout(once, 250); } else open();
   });
+  // Pointing at a video plays a short silent preview.
+  document.querySelectorAll('.clip .shot').forEach(function (b) {
+    var v = b.querySelector('video');
+    b.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'mouse' || (motion && motion.matches)) return; v.muted = true; b.classList.add('playing'); var q = v.play(); if (q) q.catch(function () { b.classList.remove('playing'); }); });
+    b.addEventListener('pointerleave', function () { v.pause(); b.classList.remove('playing'); });
+  });
   dlg.addEventListener('close', function () { film.pause(); film.removeAttribute('src'); film.load(); });
   function closeViewer() {
     if (!dlg.close) { dlg.removeAttribute('open'); return; }
@@ -1088,7 +1142,7 @@ dialog.is-closing { transform: scale(0.96); }
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeViewer(); });
 })();
 </script>
-<script src="wheel.js?v=1"></script>
+<script src="wheel.js?v=2"></script>
 
 </body>
 </html>

@@ -1,72 +1,52 @@
-// Hero background: four of my CAD models as one scroll-driven 3D world.
-// Each model assembles out of scattered parts, turns on a turntable, pulls itself apart (screws first),
-// then flies past the camera as the next one assembles. After the last, the page itself takes over.
+// Take-apart 3D viewers. Each <figure class="mv" data-model="..."> on the page becomes one: my real CAD, drawn as lines,
+// then filled in. A button takes it apart, dragging turns it, and (on the firetruck) labels open a close-up of a part.
+// Nothing here listens to scrolling, and nothing is drawn unless something is moving.
 import * as THREE from './vendor/three.module.min.js';
 
-const bg = document.querySelector('.arm-bg');
-const canvas = bg.querySelector('canvas');
-const hudName = bg.querySelector('.arm-hud-l');
-const hudBar = bg.querySelector('.arm-hud-bar i');
-const hudNum = bg.querySelector('.arm-hud-n');
-const view = bg.closest('.view');
-const chaps = [...document.querySelectorAll('.chap')];
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const small = () => innerWidth < 900;
+const VERSION = '3';                                   // bump when a .bin/.json changes, so browsers never mix old and new files
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Chapters. el = camera elevation (radians); az = resting azimuth.
-const DEFS = [
-  { id: 'arm', file: 'arm', name: 'Robotic arm', el: 0.2, hold: 0.45, glow: [232, 32, 26] },
-  { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3, glow: [226, 150, 40] },
-  { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3, glow: [40, 130, 255] },
-];
-// Split screen: all three models share one timeline, side by side. They hold assembled, explode together (slightly staggered
-// left to right) and reassemble.
-const HOLD = 0.75, E = 1.1, REST = 0.35, STAG = 0;
-const total = HOLD + E + REST + STAG * (DEFS.length - 1);
-document.documentElement.style.setProperty('--run', total.toFixed(2));
+// yaw/el: resting view in radians. labels: part = name in the model file, at = nudge of the dot from the part's centre,
+// yaw/el/fit = close-up view (fit = how much of the frame the part fills), clear = how far everything above it lifts out of the way.
+const MODELS = {
+  fire: {
+    yaw: -0.62, el: 0.36,
+    labels: [
+      { part: 'stepper28', name: 'Ladder stepper', text: 'A 28BYJ-48 motor. Its flat-sided shaft slots into the ladder and raises it.', yaw: 2.5, el: 0.3, fit: 0.62 },
+      { part: 'truck_body', at: [0.5, 0.1, 0.7], name: 'Printed body', text: 'Modeled in OnShape and 3D printed. It is the chassis that holds everything else.', yaw: -0.5, el: 0.3, fit: 0.8 },
+      { part: 'esp32', name: 'ESP32', text: 'Takes input from a PS5 controller over Bluetooth. I wrote the code in Arduino IDE.', yaw: -0.5, el: 0.8, fit: 0.6, clear: 3.2 },
+      { part: 'pcb', at: [0.62, 0, 0.1], name: 'Control board', text: 'My KiCad board for power, motors, lights and sound. Hand soldered, down to the 0402 parts.', yaw: -0.35, el: 0.95, fit: 0.86, clear: 3.2 },
+      { part: 'tt_rear_1', name: 'Gear motors', text: 'Two geared DC motors, one for each rear wheel.', yaw: -0.5, el: 0.35, fit: 0.6 },
+    ],
+  },
+  arm: { yaw: 0.6, el: 0.22, labels: [] },
+  manu: { yaw: 0.5, el: 0.5, labels: [] },
+};
 
-const ease = t => t * t * (3 - 2 * t);
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => t * t * (3 - 2 * t);
+const easeOut = t => 1 - Math.pow(1 - t, 4);
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.setClearColor(0x000000, 0); renderer.autoClear = false;
-const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x0a0a0a, 14, 34);
-const cam = new THREE.PerspectiveCamera(28, 1.6, 0.1, 90);
-
-scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a0a0a, 0.9));
-const key = new THREE.DirectionalLight(0xfff1e6, 2.6); key.position.set(5, 8, 6); scene.add(key);
-const rimL = new THREE.DirectionalLight(0xff3a2a, 3.2); rimL.position.set(-6, 3, -6); scene.add(rimL);
-const fill = new THREE.DirectionalLight(0x9db4ff, 0.9); fill.position.set(-5, 2, 5); scene.add(fill);
-
+// ---------- materials ----------
 // Fresnel rim: warm on red parts, cool on dark ones, so silhouettes read on a black page.
 function rimmed(mat) {
   mat.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 2.4);
-      #ifdef USE_COLOR
-        vec3 rimC = mix(vec3(0.72, 0.78, 0.92), vec3(1.0, 0.45, 0.33), step(0.12, vColor.r - vColor.b));
-      #else
-        vec3 rimC = vec3(0.7, 0.8, 0.95);
-      #endif
-      #ifdef USE_COLOR
-        rimF *= mix(0.2, 1.0, smoothstep(0.02, 0.25, dot(vColor.rgb, vec3(0.3, 0.59, 0.11))));
-      #endif
-      outgoingLight += rimC * rimF * 0.6;
+      vec3 rimC = mix(vec3(0.72, 0.78, 0.92), vec3(1.0, 0.45, 0.33), step(0.12, vColor.r - vColor.b));
+      rimF *= mix(0.35, 1.0, smoothstep(0.02, 0.25, dot(vColor.rgb, vec3(0.3, 0.59, 0.11))));
+      outgoingLight += rimC * rimF * 0.5;
       #include <opaque_fragment>`);
   };
   return mat;
 }
-const matSolid = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, flatShading: true }));
-// wood: procedural plywood grain (bands along the length, warped by noise) on top of the tan vertex colour
-const matWood = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, flatShading: true }));
-{ const rim = matWood.onBeforeCompile;
-  matWood.onBeforeCompile = sh => {
+// Wood: procedural plywood grain (bands along the length, warped by noise) on top of the tan vertex colour.
+function wooden(mat) {
+  const rim = rimmed(mat).onBeforeCompile;
+  mat.onBeforeCompile = sh => {
     rim(sh);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-varying vec3 vWp;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vWp = position;`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWp;
       float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -79,250 +59,268 @@ vWp = position;`);
         float ring = 0.5 + 0.5 * sin(vWp.y * 150.0 + n * 7.0 + (vWp.x + vWp.z) * 3.0);
         float pores = vn(vWp * vec3(40.0, 260.0, 40.0));
         diffuseColor.rgb *= 0.74 + 0.26 * ring - 0.10 * pores + 0.06; }`);
-  }; }
-const matGlass = new THREE.MeshStandardMaterial({ color: 0xaab8c8, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, flatShading: true });
-const edgeMat = new THREE.LineBasicMaterial({ color: 0x3a3a3a });
-const edgeGlass = new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: true, opacity: 0.55 });
-const texLoader = new THREE.TextureLoader();
-
-// Stage: polar floor grid, red ring, dashed axis, dust.
-let dustMat;
-function makeStage() {
-  const stage = new THREE.Group(); let gridMat, ringMat;
-  const pts = [], R = 10, seg = 96;
-  for (let r = 1; r <= R; r++) for (let i = 0; i < seg; i++) {
-    const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
-    pts.push(Math.cos(a0) * r, 0, Math.sin(a0) * r, Math.cos(a1) * r, 0, Math.sin(a1) * r);
-  }
-  for (let i = 0; i < 36; i++) { const a = i / 36 * Math.PI * 2; pts.push(0, 0, 0, Math.cos(a) * R, 0, Math.sin(a) * R); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  gridMat = new THREE.LineBasicMaterial({ color: 0x4a4a4a, transparent: true, opacity: 0.2 }); stage.add(new THREE.LineSegments(g, gridMat));
-  const ring = []; for (let i = 0; i < 128; i++) { const a0 = i / 128 * Math.PI * 2, a1 = (i + 1) / 128 * Math.PI * 2; ring.push(Math.cos(a0) * 1.7, 0.01, Math.sin(a0) * 1.7, Math.cos(a1) * 1.7, 0.01, Math.sin(a1) * 1.7); }
-  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
-  ringMat = new THREE.LineBasicMaterial({ color: 0xe8201a }); stage.add(new THREE.LineSegments(rg, ringMat));
-  scene.add(stage); return { stage, gridMat, ringMat };
+  };
+  mat.customProgramCacheKey = () => 'wood';
+  return mat;
 }
-const stages = DEFS.map(makeStage), cams = DEFS.map(() => new THREE.PerspectiveCamera(28, 1, 0.1, 90));
-const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
-axis.computeLineDistances();
-const dustN = 220, dustPos = new Float32Array(dustN * 3), dustSeed = [];
-for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
-const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-dustMat = new THREE.PointsMaterial({ color: 0xd0d8e8, size: 0.11, transparent: true, opacity: 0.8, depthWrite: false, fog: false }); const dustPts = new THREE.Points(dustGeo, dustMat); scene.add(dustPts);
 
-// ---------- models ----------
-const models = DEFS.map(d => ({ def: d, ready: false }));
-function seeded(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+// ---------- model file -> parts ----------
+async function loadModel(id, clip, onTexture) {
+  const get = ext => fetch(`${id}.${ext}?v=${VERSION}`).then(r => { if (!r.ok) throw new Error(`${id}.${ext}: ${r.status}`); return r; });
+  const [meta, buf] = await Promise.all([get('json').then(r => r.json()), get('bin').then(r => r.arrayBuffer())]);
+  const base = { flatShading: true, clippingPlanes: [clip], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+  const solid = rimmed(new THREE.MeshStandardMaterial({ ...base, vertexColors: true, roughness: 0.48 }));
+  const wood = wooden(new THREE.MeshStandardMaterial({ ...base, vertexColors: true, roughness: 0.78 }));
+  const glass = new THREE.MeshStandardMaterial({ ...base, color: 0xaab8c8, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false });
+  const green = new THREE.MeshStandardMaterial({ ...base, color: 0x0d3821, roughness: 0.6 });
+  // Depth only: while the model is just lines, this hides the edges that are behind something.
+  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const edge = new THREE.LineBasicMaterial({ color: 0x3a3a3a });
+  const loader = new THREE.TextureLoader();
+  const rig = new THREE.Group(), parts = [], ghosts = [];
+  const ghost = (grp, g) => { const m = new THREE.Mesh(g, depth); m.renderOrder = -1; grp.add(m); ghosts.push(m); };
 
-async function loadModel(M) {
-  const [meta, buf] = await Promise.all([fetch(M.def.file + '.json').then(r => r.json()), fetch(M.def.file + '.bin').then(r => r.arrayBuffer())]);
-  M.meta = meta;
-  M.spin = new THREE.Group(); M.rig = new THREE.Group(); M.spin.add(M.rig); scene.add(M.spin);
-  M.parts = [];
-  meta.parts.forEach((p, i) => {
-    const grp = new THREE.Group();
-    const part = { grp, big: !!p.big, o: typeof p.o === 'number' ? Math.min(0.6, Math.max(0, p.o)) : -1, dm: Array.isArray(p.dm) && p.dm.length > 1 ? p.dm.map(w => w.map(Number)) : null, m: new THREE.Vector3(...p.m), d: new THREE.Vector3(...(p.d || [0, 0, 0])), x: new THREE.Vector3(...(p.x || [0, 0, 0])), pi: p.p === undefined ? -1 : p.p, glass: !!p.g };
-    let lo, hi;
-    if (p.bd) {                                           // flat PCB: box + textured faces
-      const b = p.bd, w = b.x1 - b.x0, dd = b.z1 - b.z0, t = b.y1 - b.y0;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, t * 0.98, dd), new THREE.MeshStandardMaterial({ color: 0x0d3821, roughness: 0.6 }));
-      body.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); grp.add(body);
-      [['top', b.tex, 1], ['bot', b.bot, -1]].forEach(([k, file, s]) => {
-        const g = new THREE.PlaneGeometry(w, dd); g.rotateX(-Math.PI / 2 * s);
-        const tex = texLoader.load(file); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-        const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
-        const pl = new THREE.Mesh(g, mt);
-        pl.position.set((b.x0 + b.x1) / 2, s > 0 ? b.y1 + 0.002 : b.y0 - 0.002, (b.z0 + b.z1) / 2);
-        if (s < 0) { pl.scale.x = -1; pl.material.side = THREE.DoubleSide; }
+  for (const p of meta.parts) {
+    const grp = new THREE.Group(); let lo, hi;
+    if (p.bd) {                                        // flat PCB: box + textured faces
+      const b = p.bd, w = b.x1 - b.x0, dd = b.z1 - b.z0, t = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+      const g = new THREE.BoxGeometry(w, t * 0.98, dd); g.translate(cx, (b.y0 + b.y1) / 2, cz);
+      grp.add(new THREE.Mesh(g, green), new THREE.LineSegments(new THREE.EdgesGeometry(g), edge)); ghost(grp, g);
+      for (const [file, s] of [[b.tex, 1], [b.bot, -1]]) {
+        const pg = new THREE.PlaneGeometry(w, dd); pg.rotateX(-Math.PI / 2 * s);
+        const tex = loader.load(`${file}?v=${VERSION}`, onTexture); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, clippingPlanes: [clip] });
+        const pl = new THREE.Mesh(pg, mt); pl.position.set(cx, s > 0 ? b.y1 + 0.002 : b.y0 - 0.002, cz);
+        if (s < 0) { pl.scale.x = -1; mt.side = THREE.DoubleSide; }
         grp.add(pl);
-      });
+      }
       lo = [b.x0, b.y0, b.z0]; hi = [b.x1, b.y1, b.z1];
     } else {
       const v = new Int16Array(buf, p.vo, p.nv * 3), cc = new Uint8Array(buf, p.co, p.nv * 3);
-      const pos = new Float32Array(p.nv * 3), col = new Float32Array(p.nv * 3);
-      for (let a = 0; a < p.nv; a++) for (let b = 0; b < 3; b++) { pos[a * 3 + b] = v[a * 3 + b] / 32767 * p.h[b] + p.c[b]; }
-      const c3 = new THREE.Color();
-      for (let a = 0; a < p.nv; a++) { c3.setRGB(cc[a * 3] / 255, cc[a * 3 + 1] / 255, cc[a * 3 + 2] / 255, THREE.SRGBColorSpace); col[a * 3] = c3.r; col[a * 3 + 1] = c3.g; col[a * 3 + 2] = c3.b; }
+      const pos = new Float32Array(p.nv * 3), col = new Float32Array(p.nv * 3), c3 = new THREE.Color();
+      for (let a = 0; a < p.nv; a++) {
+        for (let k = 0; k < 3; k++) pos[a * 3 + k] = v[a * 3 + k] / 32767 * p.h[k] + p.c[k];
+        c3.setRGB(cc[a * 3] / 255, cc[a * 3 + 1] / 255, cc[a * 3 + 2] / 255, THREE.SRGBColorSpace); c3.toArray(col, a * 3);
+      }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, p.io, p.nt * 3), 1));
-      grp.add(new THREE.Mesh(g, part.glass ? matGlass : (p.w ? matWood : matSolid)));
-      if (part.big || part.glass) grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 32), part.glass ? edgeGlass : edgeMat));
-      lo = [p.c[0] - p.h[0], p.c[1] - p.h[1], p.c[2] - p.h[2]]; hi = [p.c[0] + p.h[0], p.c[1] + p.h[1], p.c[2] + p.h[2]];
+      grp.add(new THREE.Mesh(g, p.g ? glass : p.w ? wood : solid));
+      if (p.big || p.g) grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 32), edge));
+      if (!p.g) ghost(grp, g);
+      lo = p.c.map((c, k) => c - p.h[k]); hi = p.c.map((c, k) => c + p.h[k]);
     }
-    part.lo = new THREE.Vector3(...lo); part.hi = new THREE.Vector3(...hi);
-    // scatter vector for arriving: random direction, bigger for bigger parts' distance from centre
-    const r1 = seeded(i * 3 + 1) - 0.5, r2 = seeded(i * 3 + 2) - 0.5, r3 = seeded(i * 3 + 3) - 0.5;
-    part.sc = new THREE.Vector3(r1 * 14, r2 * 10, r3 * 12);
-    M.rig.add(grp); M.parts.push(part);
-  });
-  // timing: lower parts leave first; hardware (small) rides with its parent but pops out earlier
-  const base = p => (p.pi >= 0 ? M.parts[p.pi] : p);
-  const ys = M.parts.map(p => base(p).m.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  M.parts.forEach(p => { p.delay = 0.12 + 0.28 * ((base(p).m.y - y0) / Math.max(1e-6, y1 - y0)); p.rd = seeded(p.m.x * 91 + p.m.z * 17 + p.m.y * 5); });
-  // framing: assembled and exploded extents; the rig is centred on the bounding-box centre so every model sits mid-screen
-  const bb0 = new THREE.Box3(), bb1 = new THREE.Box3(), tmp = new THREE.Box3();
-  const disps = M.parts.map(p => { const base = p.pi >= 0 ? M.parts[p.pi] : p; const a = [(p.pi >= 0 ? base.d.clone().add(p.x) : p.d.clone())];
-    if (base.dm) base.dm.forEach(w => a.push(new THREE.Vector3(w[1], w[2], w[3]).add(p.pi >= 0 ? p.x : new THREE.Vector3()))); return a; });
-  M.parts.forEach((p, i) => { bb0.union(tmp.set(p.lo, p.hi)); disps[i].forEach(dv => bb1.union(tmp.set(p.lo.clone().add(dv), p.hi.clone().add(dv)))); });
-  const c0 = bb0.getCenter(new THREE.Vector3()), c1 = bb1.getCenter(new THREE.Vector3());
-  const rad = (bb, c) => Math.max(...[bb.min.x, bb.max.x].flatMap(x => [bb.min.z, bb.max.z].map(z => Math.hypot(x - c.x, z - c.z))));
-  M.c0 = c0; M.c1 = c1;
-  M.fit = { y0: [bb0.min.y, bb0.max.y], y1: [bb1.min.y, bb1.max.y], r0: rad(bb0, c0), r1: rad(bb1, c1) };
-  M.spin.visible = false;
-  M.ready = true;
-}
-
-function distFor(h, r, fillV, fillH, asp) {   // distance so height h and half-width r fit
-  const vh = 2 * Math.tan(THREE.MathUtils.degToRad(14));
-  return Math.max(h / (vh * fillV), (2 * r) / (vh * asp * fillH));
-}
-
-// Themed backdrops (CSS layers, one per model) crossfade with the palette sweep.
-const uni = bg.querySelector('.bgx-all');
-const bgLayers = [...bg.querySelectorAll('.bgx')];
-let bgKey = '';
-function themeBg(pa, pe) {
-  const key = pa + ':' + pe.toFixed(2); if (key === bgKey) return; bgKey = key;
-  bgLayers.forEach((el, k) => {
-    const w = k === pa ? (pa ? pe : 1) : (k === pa - 1 ? 1 - pe : 0);
-    el.style.opacity = w.toFixed(3); el.style.visibility = w > 0.003 ? 'visible' : 'hidden';
-  });
-}
-
-// ---------- state ----------
-let W = 1, H = 1;
-function size() {
-  W = innerWidth; H = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, small() ? 1.5 : 1.75)); renderer.setSize(W, H, false);
-  cam.aspect = W / H; cam.updateProjectionMatrix();
-}
-size(); addEventListener('resize', size);
-let mx = 0, my = 0, sx = 0, sy = 0;
-addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; } }, { passive: true });
-
-let paused = false;   // idle spin is always on
-
-// Auto-scroll is always on: it glides through the story (about 40 s). Any wheel, touch or key press takes over,
-// and it picks up again after a few idle seconds, until the story ends.
-let auto = false, ap = 0, resume = 0, sp = 0;
-const arm = () => {};   // auto-scroll disabled: the page only moves when the visitor scrolls
-['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, () => { auto = false; clearTimeout(resume); resume = setTimeout(arm, 5000); }, { passive: true }));
-
-
-const look = new THREE.Vector3(), tmpV = new THREE.Vector3();
-const t0 = performance.now();
-const theme = DEFS[0].glow.slice(); let glowKey = '';
-let last = t0, yaw = 0.6, Ss = 0, shown = '';
-
-// explode amount of model k at scroll S (0 -> 1 -> 0)
-const easeOut = t => 1 - Math.pow(1 - t, 3);
-function eOf(k, S) { const t = clamp01((S - k * STAG - HOLD) / E); return ease(clamp01(Math.min(t, 1 - t) * 2.6)); }
-// panel rectangle in CSS px, GL origin bottom-left: three columns on desktop, three rows on phones
-function panel(k) {
-  const n = DEFS.length;
-  if (!small()) { const x0 = Math.round(k * W / n), x1 = Math.round((k + 1) * W / n); return { x: x0, y: 0, w: x1 - x0, h: H }; }
-  const y0 = Math.round(k * H / n), y1 = Math.round((k + 1) * H / n); return { x: 0, y: H - y1, w: W, h: y1 - y0 };
-}
-
-// explode offset of a part at (eased) progress t: waypoints if the part has them, else a straight line along its vector
-const wp = new THREE.Vector3();
-function offsetOf(q, t, out) {
-  const w = q.dm;
-  if (!w) return out.copy(q.d).multiplyScalar(t);
-  if (t <= w[0][0]) return out.set(w[0][1], w[0][2], w[0][3]).multiplyScalar(t / Math.max(1e-6, w[0][0]));
-  for (let i = 1; i < w.length; i++) if (t <= w[i][0]) {
-    const f = (t - w[i - 1][0]) / Math.max(1e-6, w[i][0] - w[i - 1][0]);
-    return out.set(lerp(w[i - 1][1], w[i][1], f), lerp(w[i - 1][2], w[i][2], f), lerp(w[i - 1][3], w[i][3], f));
+    rig.add(grp);
+    parts.push({
+      name: p.name, grp, o: typeof p.o === 'number' ? Math.min(0.6, Math.max(0, p.o)) : -1, pi: p.p === undefined ? -1 : p.p,
+      way: Array.isArray(p.dm) && p.dm.length > 1 ? p.dm.map(w => w.map(Number)) : null,
+      m: new THREE.Vector3(...p.m), d: new THREE.Vector3(...(p.d || [0, 0, 0])), x: new THREE.Vector3(...(p.x || [0, 0, 0])),
+      lo: new THREE.Vector3(...lo), hi: new THREE.Vector3(...hi),
+    });
   }
-  const l = w[w.length - 1]; return out.set(l[1], l[2], l[3]);
-}
-// part progress: own start delay o (0..0.6) if the data gives one, otherwise the built-in height-ordered stagger
-const prog = (q, p) => q.o >= 0 ? ease(clamp01((p - q.o) / (1 - q.o))) : ease(clamp01((p * 1.35 - q.delay) / 0.65));
+  // without its own start time, a part leaves in height order: lower parts first
+  const root = p => (p.pi >= 0 ? parts[p.pi] : p), ys = parts.map(p => root(p).m.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  parts.forEach(p => { p.delay = 0.12 + 0.28 * ((root(p).m.y - y0) / Math.max(1e-6, y1 - y0)); });
 
-function pose(M, e, spin, k) {
-  const g = M.spin, p = clamp01(e);
-  M.parts.forEach(q => {
-    const pos = q.grp.position;
-    if (q.pi < 0) offsetOf(q, prog(q, p), pos);
-    else {
-      const par = M.parts[q.pi];
-      offsetOf(par, prog(par, p), pos).addScaledVector(q.x, ease(clamp01((p - (q.o >= 0 ? q.o : 0.02)) / 0.4)));   // screws and horns leave first
+  // framing, assembled and apart
+  const bb = [new THREE.Box3(), new THREE.Box3()], tmp = new THREE.Box3();
+  parts.forEach(p => {
+    const r = root(p), ends = r.way ? r.way.map(w => new THREE.Vector3(w[1], w[2], w[3])) : [r.d.clone()];
+    bb[0].union(tmp.set(p.lo, p.hi));
+    ends.forEach(e => { if (p.pi >= 0) e.add(p.x); bb[1].union(tmp.set(p.lo.clone().add(e), p.hi.clone().add(e))); });
+  });
+  const fit = bb.map(b => {
+    const c = b.getCenter(new THREE.Vector3());
+    const r = Math.max(...[b.min.x, b.max.x].flatMap(x => [b.min.z, b.max.z].map(z => Math.hypot(x - c.x, z - c.z))));
+    return { c, r, h: b.max.y - b.min.y };
+  });
+  return { meta, rig, parts, ghosts, edge, fit, top: bb[0].max.y, bottom: bb[0].min.y };
+}
+
+// ---------- explode path ----------
+const progress = (q, p) => q.o >= 0 ? ease(clamp01((p - q.o) / (1 - q.o))) : ease(clamp01((p * 1.35 - q.delay) / 0.65));
+function offsetOf(q, t, out) {                         // straight line, or through the part's waypoints if it has them
+  if (!q.way) return out.copy(q.d).multiplyScalar(t);
+  let a = [0, 0, 0, 0];
+  for (const b of q.way) {
+    if (t <= b[0]) { const f = (t - a[0]) / Math.max(1e-6, b[0] - a[0]); return out.set(lerp(a[1], b[1], f), lerp(a[2], b[2], f), lerp(a[3], b[3], f)); }
+    a = b;
+  }
+  return out.set(a[1], a[2], a[3]);
+}
+
+// Text states swap, adapted from transitions.dev (free to use on a site).
+function swapText(el, text) {
+  if (el.dataset.next === text || (!el.dataset.next && el.textContent === text)) return;
+  el.dataset.next = text;
+  if (reduced.matches) { el.textContent = text; return; }
+  el.classList.add('is-exit');
+  clearTimeout(el._swap);
+  el._swap = setTimeout(() => {
+    el.textContent = text; el.classList.remove('is-exit'); el.classList.add('is-enter-start');
+    void el.offsetWidth; el.classList.remove('is-enter-start');
+  }, 150);
+}
+
+const FOV = 28, TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+
+// ---------- one viewer ----------
+export async function mount(el) {
+  const id = el.dataset.model, def = MODELS[id];
+  const stage = el.querySelector('.mv-stage'), btn = el.querySelector('.mv-toggle'), btnText = btn.querySelector('.t-text-swap'), note = el.querySelector('.mv-note');
+  const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // throws without WebGL: the caller shows a still
+  renderer.setClearColor(0x000000, 0); renderer.localClippingEnabled = true;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120), spin = new THREE.Group(); scene.add(spin);
+  scene.add(new THREE.HemisphereLight(0xe6ebff, 0x2a2a30, 1.25));
+  for (const [c, i, ...p] of [[0xfff4ea, 2.7, 5, 8, 6], [0xcfdcff, 2.2, -6, 3, -6], [0xb4c4ff, 0.9, -5, 2, 5]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(...p); scene.add(l); }
+
+  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), -1e3);
+  let raf = 0;
+  const M = await loadModel(id, clip, () => invalidate());
+  spin.add(M.rig);
+
+  // state
+  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = def.yaw, tilt = 0, tiltGoal = 0;
+  let focus = null, fb = 0, fbGoal = 0, fYaw = 0, fYawGoal = 0, intro = -1, last = 0, W = 1, H = 1;
+  const look = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+  // ----- labels -----
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'mv-lines'); svg.setAttribute('aria-hidden', 'true');
+  const list = document.createElement('div'); list.className = 'mv-labels'; list.hidden = true;
+  const labels = def.labels.map((d, i) => {
+    const part = M.parts.find(q => q.name === d.part); if (!part) return null;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'mv-label'; b.textContent = d.name; b.style.setProperty('--i', i);
+    const line = document.createElementNS(svg.namespaceURI, 'polyline'), dot = document.createElementNS(svg.namespaceURI, 'circle');
+    line.setAttribute('pathLength', '1'); dot.setAttribute('r', '4'); [line, dot].forEach(n => n.style.setProperty('--i', i)); svg.append(line, dot);
+    b.addEventListener('click', () => focusOn(L)); list.append(b);
+    const L = { d, part, at: new THREE.Vector3(...(d.at || [0, 0, 0])), b, line, dot, x: 0, y: 0, left: false, w: 0, h: 0 };
+    return L;
+  }).filter(Boolean);
+  stage.append(canvas); if (labels.length) stage.append(svg, list);
+
+  const worldOf = (q, out) => {                        // where a part's centre is right now
+    out.copy(q.m).add(q.grp.position).add(M.rig.position); return out.applyAxisAngle(UP, spin.rotation.y);
+  };
+  function anchor(L) {
+    worldOf(L.part, v); v.add(c.copy(L.at).applyAxisAngle(UP, spin.rotation.y)).project(cam);
+    L.x = (v.x * 0.5 + 0.5) * W; L.y = (0.5 - v.y * 0.5) * H;
+  }
+  const narrow = () => labels.length > 0 && W < 520;   // phones: model moves left, all labels go in one column on the right
+  function assignSides() {                             // otherwise the leftmost dots get the left column
+    labels.forEach(anchor);
+    const s = [...labels].sort((a, b) => a.x - b.x), n = narrow() ? 0 : Math.floor(s.length / 2);
+    s.forEach((L, i) => { L.left = i < n; L.w = L.b.offsetWidth; L.h = L.b.offsetHeight; });
+  }
+  function placeLabels() {
+    labels.forEach(anchor);
+    for (const left of [true, false]) {
+      const col = labels.filter(L => L.left === left).sort((a, b) => a.y - b.y); if (!col.length) continue;
+      const gap = 10; let y = 0;
+      col.forEach(L => { L.ty = Math.max(y, L.y - L.h / 2); y = L.ty + L.h + gap; });
+      let max = H; [...col].reverse().forEach(L => { L.ty = Math.min(L.ty, max - L.h); max = L.ty - gap; });
+      col.forEach(L => {
+        const x = left ? 0 : W - L.w, ex = left ? L.w : W - L.w, my = L.ty + L.h / 2, k = left ? 14 : -14;
+        L.b.style.transform = `translate(${x.toFixed(1)}px, ${L.ty.toFixed(1)}px)`;
+        L.line.setAttribute('points', `${ex.toFixed(1)},${my.toFixed(1)} ${(ex + k).toFixed(1)},${my.toFixed(1)} ${L.x.toFixed(1)},${L.y.toFixed(1)}`);
+        L.dot.setAttribute('cx', L.x.toFixed(1)); L.dot.setAttribute('cy', L.y.toFixed(1));
+      });
     }
-  });
-  const c = tmpV.lerpVectors(M.c0, M.c1, ease(p));
-  M.rig.position.set(-c.x, 0, -c.z);
-  g.rotation.y = yaw + k * 0.9 + spin;
-}
+  }
+  let labelsOn = false;
+  function showLabels(on) {
+    if (!labels.length || on === labelsOn) return; labelsOn = on;
+    if (on) { list.hidden = false; assignSides(); placeLabels(); void list.offsetWidth; }
+    stage.classList.toggle('labelled', on);
+    if (!on) list.hidden = true;
+  }
 
-function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (view.hidden || document.hidden) return;
-  const vh = innerHeight;
-  if (auto) {
-    if (scrollY / vh >= total + 0.05) auto = false;
-    else {
-      if (Math.abs(ap - scrollY) > 3) ap = scrollY;
-      sp += (0.28 - sp) * Math.min(1, dt * 1.5);                         // ease in to cruising speed
-      ap += vh * sp * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' });
+  // ----- actions -----
+  function say(text, name) {
+    note.replaceChildren(); if (name) { const b = document.createElement('b'); b.textContent = name + '. '; note.append(b); } note.append(text);
+  }
+  function sync() {
+    swapText(btnText, focus ? 'Back' : pGoal ? 'Put it together' : 'Take it apart');
+    if (focus) say(focus.d.text, focus.d.name);
+    else say(pGoal && labels.length ? 'Pick a label for a closer look.' : 'Drag to turn it.');
+  }
+  function focusOn(L) { focus = L; fbGoal = 1; fYaw = yaw; fYawGoal = yaw + Math.atan2(Math.sin(L.d.yaw - yaw), Math.cos(L.d.yaw - yaw)); tiltGoal = 0; sync(); btn.focus({ preventScroll: true }); invalidate(); }
+  let returning = null;
+  function unfocus() { returning = focus; fbGoal = 0; focus = null; sync(); invalidate(); }
+  btn.addEventListener('click', () => {
+    if (focus) return unfocus();
+    pGoal = pGoal ? 0 : 1; sync(); invalidate();
+  });
+  el.addEventListener('keydown', e => { if (e.key === 'Escape' && focus) { unfocus(); btn.focus({ preventScroll: true }); } });
+  const turn = a => { if (focus) fYawGoal += a; else yawGoal += a; invalidate(); };
+  stage.addEventListener('keydown', e => {
+    if (e.target !== stage || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault(); turn(e.key === 'ArrowLeft' ? -0.35 : 0.35);
+  });
+  let drag = null;                                     // sideways drag turns it; on touch, vertical swipes stay with the page (touch-action)
+  stage.addEventListener('pointerdown', e => { if (e.button || e.target.closest('.mv-label')) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; stage.setPointerCapture(e.pointerId); stage.classList.add('dragging'); });
+  stage.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    turn((e.clientX - drag.x) / Math.max(240, W) * 4); if (e.pointerType === 'mouse') tiltGoal = Math.min(0.5, Math.max(-0.3, tiltGoal + (e.clientY - drag.y) / H * 1.6));
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  const drop = () => { if (!drag) return; drag = null; stage.classList.remove('dragging'); if (labelsOn) { assignSides(); invalidate(); } };
+  stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop);
+
+  // ----- drawing -----
+  const dist = (h, r, fv, fh) => Math.max(h / (2 * TAN * fv), r / (TAN * cam.aspect * fh));
+  const endY = q => q.m.y + (q.way ? q.way[q.way.length - 1][2] : q.d.y);
+  function draw() {
+    const open = focus || returning, gap = open && open.d.clear ? ease(fb) * open.d.clear : 0, above = gap ? endY(open.part) + 0.05 : Infinity;
+    const lift = (q, pos) => { if (endY(q) > above) pos.y += gap; return pos; };
+    M.parts.forEach(q => {
+      const pos = q.grp.position;
+      if (q.pi < 0) return lift(q, offsetOf(q, progress(q, p), pos));
+      const par = M.parts[q.pi];                       // small parts ride on their parent and pop off it
+      lift(par, offsetOf(par, progress(par, p), pos)).addScaledVector(q.x, ease(clamp01((p - (q.o >= 0 ? q.o : 0.02)) / 0.4)));
+    });
+    const [a, b] = M.fit, e = ease(clamp01(p * 1.15)), f = ease(fb), L = focus || returning;
+    M.rig.position.set(-lerp(a.c.x, b.c.x, e), 0, -lerp(a.c.z, b.c.z, e));
+    const ya = f && L ? lerp(yaw, fYaw, f) : yaw; spin.rotation.y = ya;
+    look.set(0, lerp(a.c.y, b.c.y, e), 0);
+    let R = lerp(dist(a.h, a.r, 0.8, 0.94), dist(b.h * Math.cos(def.el) + 2 * b.r * Math.sin(def.el), b.r, 0.95, 1.1), e), el = def.el + tilt;
+    if (f && L) {
+      worldOf(L.part, v); const r = L.part.lo.distanceTo(L.part.hi) / 2;
+      look.lerp(v, f); R = lerp(R, r / (TAN * L.d.fit), f); el = lerp(el, L.d.el + tilt, f);
     }
-  } else sp = 0;
-  const S = auto ? ap / vh : scrollY / vh;          // while gliding, use the exact float position (the page scroll is rounded to whole pixels)
-  const fade = 1 - clamp01((S - total) / 0.4);
-  bg.style.visibility = fade <= 0.01 ? 'hidden' : 'visible';
-  if (fade <= 0.01) return;
-  bg.style.opacity = fade.toFixed(3);
+    cam.position.set(0, look.y + R * Math.sin(el), look.z + R * Math.cos(el)); cam.position.x = look.x;
+    const side = narrow() ? 0.15 * e * (1 - f) * 2 * TAN * R * cam.aspect : 0; look.x += side; cam.position.x += side; cam.lookAt(look); cam.updateMatrixWorld();
+    renderer.render(scene, cam);
+    if (labelsOn) placeLabels();
+  }
+  const LIGHT = new THREE.Color(0xd4d4d4), DARK = new THREE.Color(0x3a3a3a);
+  function setIntro(t) {                               // 0 = lines only, 1 = finished
+    clip.constant = t >= 1 ? 1e3 : lerp(M.bottom - 0.02, M.top + 0.05, t);
+    M.edge.color.lerpColors(LIGHT, DARK, clamp01((t - 0.55) / 0.45)); M.ghosts.forEach(g => { g.visible = t < 1; });
+  }
+  const toward = (x, goal, step) => x < goal ? Math.min(goal, x + step) : Math.max(goal, x - step);
+  function frame(now) {
+    raf = 0; const dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60, snap = reduced.matches; last = now;
+    if (intro >= 0 && intro < 1) { intro = snap ? 1 : Math.min(1, intro + dt / 0.9); setIntro(easeOut(intro)); if (intro === 1) setIntro(1); }
+    p = snap ? pGoal : toward(p, pGoal, dt / 1.5); fb = snap ? fbGoal : toward(fb, fbGoal, dt / 0.7);
+    const k = snap ? 1 : 1 - Math.exp(-dt * 12);
+    yaw += (yawGoal - yaw) * k; tilt += (tiltGoal - tilt) * k; fYaw += (fYawGoal - fYaw) * k;
+    if (!fb && !focus) returning = null;
+    draw(); showLabels(pGoal === 1 && p > 0.97 && !focus && fb < 0.02);
+    const busy = p !== pGoal || fb !== fbGoal || (intro >= 0 && intro < 1) || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(fYawGoal - fYaw) > 0.0005;
+    if (busy) invalidate(); else last = 0;
+  }
+  function invalidate() { if (!raf && W > 1) raf = requestAnimationFrame(frame); }
+  function size() {
+    const r = stage.getBoundingClientRect(); if (r.width < 2) return;
+    W = r.width; H = r.height; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
+    cam.aspect = W / H; cam.updateProjectionMatrix(); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); if (labelsOn) assignSides(); draw(); invalidate();
+  }
+  canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); showLabels(false); el.classList.remove('live'); el.classList.add('is-still'); });
 
-  Ss += (S - Ss) * (1 - Math.exp(-dt * 10));                                // scrub smoothing
-  const intro = still ? 0 : 1 - ease(clamp01((now - t0 - 400) / 2400));
-  if (!still && !paused) yaw += dt * 0.32;
-  sx += (mx - sx) * 0.05; sy += (my - sy) * 0.05;
-
-  const da = dustPos; for (let i = 0; i < dustN; i++) { da[i * 3 + 1] += dt * 0.12; if (da[i * 3 + 1] > 10) da[i * 3 + 1] = -3; da[i * 3] += Math.sin(now / 4000 + dustSeed[i]) * dt * 0.05; }
-  dustGeo.attributes.position.needsUpdate = true;
-  const reveal = still ? 1 : ease(clamp01((Ss - 0.08) / 0.4));          // nothing visible on first load; the designs fade in as you scroll
-  canvas.style.opacity = reveal.toFixed(3); if (uni) uni.style.opacity = reveal.toFixed(3);
-  dustPts.position.set(-sx * 5, sy * 3 + Ss * 0.9, 0);                      // dust sits behind the models: it moves less / differently, giving depth
-  if (uni) uni.style.transform = `translate(${(-sx * 36).toFixed(1)}px, ${(-sy * 22).toFixed(1)}px) scale(1.08)`;
-  renderer.setScissorTest(true); renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.clear();
-  models.forEach((M, k) => {
-    stages[k].stage.visible = false; if (M.spin) M.spin.visible = false;
-  });
-  models.forEach((M, k) => {
-    if (!M.ready) return;
-    const P = panel(k), cm = cams[k], e = eOf(k, Ss), c = DEFS[k].glow.map(v => v / 255), st = stages[k];
-    M.s = e;
-    if (uni) uni.style.setProperty('--g' + k, (0.09 + 0.13 * e).toFixed(3));
-    M.spin.visible = true;
-    st.ringMat.color.setRGB(...c); st.gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
-    rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75));
-    cm.aspect = P.w / P.h; cm.updateProjectionMatrix();
-    const ce = ease(clamp01(e * 1.4)), f = M.fit, sm = small(), asp = cm.aspect;
-    const R0 = distFor(f.y0[1] - f.y0[0], f.r0, sm ? 0.62 : 0.5, 0.8, asp), R1 = distFor(f.y1[1] - f.y1[0], f.r1, sm ? 0.8 : 0.72, 0.9, asp);
-    const R = lerp(R0, R1, ce);
-    look.set(0, lerp((f.y0[0] + f.y0[1]) / 2, (f.y1[0] + f.y1[1]) / 2, ce), 0);
-    const el = lerp(DEFS[k].el, DEFS[k].el + 0.12, ce) + sy * 0.3, az = sx * 0.7 + Math.sin(Ss * 1.3 + k) * 0.06;   // mouse / scroll parallax
-    scene.fog.near = R + 4; scene.fog.far = R + 26;
-    cm.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
-    cm.lookAt(look);
-    pose(M, e, ease(clamp01((Ss - HOLD) / E)) * Math.PI * 2, k);   // one full turn in the same direction through the whole explode-and-reassemble
-    st.stage.position.y = M.meta.fl;
-    renderer.setViewport(P.x, P.y, P.w, P.h); renderer.setScissor(P.x, P.y, P.w, P.h);
-    renderer.render(scene, cm);
-    st.stage.visible = false; M.spin.visible = false;
-  });
-
-  // hero copy fades as the arm comes apart; chapter captions follow each model
-  view.style.setProperty('--copy', (1 - clamp01((Ss - 0.12) / 0.35)).toFixed(3));
-  view.classList.toggle('apart', Ss > 0.3);
+  setIntro(0); new ResizeObserver(size).observe(stage); size();
+  el.classList.add('live'); sync();                    // the canvas takes over from the line drawing in the same pose
+  intro = 0; invalidate();
+  // Used only by tools/ to export the line drawings and stills: el.mvSnap(0) = lines, el.mvSnap(1) = finished.
+  el.mvSnap = t => { intro = 1; setIntro(t); draw(); return canvas.toDataURL('image/png'); };
 }
-
-// load the first model, show it, then fetch the rest in the background
-await loadModel(models[0]);
-bg.classList.add('live');
-requestAnimationFrame(frame);
-// Other models load on demand: the next one as soon as the current one is on screen, never all at once.
-const loading = new Set();
-function want(k) { const M = models[k]; if (!M || M.ready || loading.has(k)) return; loading.add(k); loadModel(M).catch(() => {}); }
-setTimeout(() => { want(1); want(2); }, 400);

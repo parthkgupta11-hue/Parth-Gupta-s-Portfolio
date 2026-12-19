@@ -8,7 +8,8 @@ const canvas = bg.querySelector('canvas');
 const hudName = bg.querySelector('.arm-hud-l');
 const hudBar = bg.querySelector('.arm-hud-bar i');
 const hudNum = bg.querySelector('.arm-hud-n');
-const pauseBtn = bg.querySelector('.arm-pause');
+const pauseBtn = bg.querySelector('.arm-pause:not(.arm-auto)');
+const autoBtn = bg.querySelector('.arm-auto');
 const view = bg.closest('.view');
 const chaps = [...document.querySelectorAll('.chap')];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -169,6 +170,12 @@ addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { mx = e.c
 let paused = false;
 pauseBtn.addEventListener('click', () => { paused = !paused; pauseBtn.setAttribute('aria-pressed', paused); pauseBtn.textContent = paused ? 'Spin: off' : 'Spin: on'; });
 
+// Auto-scroll: glides through the whole story (about 40 s); any wheel, touch or key press hands control back.
+let auto = false, ap = 0;
+function setAuto(on) { auto = on; autoBtn.setAttribute('aria-pressed', on); autoBtn.textContent = on ? 'Auto-scroll: on' : 'Auto-scroll'; }
+autoBtn.addEventListener('click', () => { if (!auto && scrollY / innerHeight >= total + 0.1) scrollTo({ top: 0, behavior: 'instant' }); setAuto(!auto); });
+['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, e => { if (auto && !(e.type === 'pointerdown' && e.target.closest && e.target.closest('.arm-auto'))) setAuto(false); }, { passive: true }));
+
 const look = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const t0 = performance.now();
 let last = t0, yaw = 0.6, Ss = 0, shown = '';
@@ -209,6 +216,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (view.hidden || document.hidden) return;
   const vh = innerHeight;
+  if (auto) { if (scrollY / vh >= total + 0.05) setAuto(false); else { if (Math.abs(ap - scrollY) > 3) ap = scrollY; ap += vh * 0.1 * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' }); } }
   const S = scrollY / vh;
   const fade = 1 - clamp01((S - total) / 0.4);
   bg.style.visibility = fade <= 0.01 ? 'hidden' : 'visible';

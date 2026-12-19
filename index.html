@@ -113,7 +113,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .arm-scrim { position: absolute; inset: 0; opacity: var(--copy, 1); background: linear-gradient(90deg, rgba(10, 10, 10, 0.94) 0, rgba(10, 10, 10, 0.72) 30%, rgba(10, 10, 10, 0) 58%), linear-gradient(0deg, var(--bg) 0, transparent 22%); }
 .arm-hud { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: 20px; display: flex; align-items: center; gap: 0.9rem; padding: 0.45rem 0.8rem; font: 700 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; background: var(--bg); border: var(--bw) solid var(--line); box-shadow: var(--sh-sm); opacity: 0; transition: opacity 0.6s 0.8s; }
 .arm-bg.live .arm-hud { opacity: 1; }
-.arm-hud-l { color: var(--muted); }
+.arm-hud-l { display: none; }
 .arm-hud-bar { width: 90px; height: 8px; border: 2px solid var(--line); }
 .arm-hud-bar i { display: block; height: 100%; width: 0; background: #e8201a; }
 .arm-hud-n { min-width: 11ch; }
@@ -127,9 +127,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .chap p:not(.ch-n) { color: var(--muted); font-size: 0.98rem; line-height: 1.5; margin-bottom: 1rem; }
 .chap .btn { min-height: 44px; font-size: 0.95rem; padding: 0 1.1rem; }
 .view[data-view="home"] > :not(.arm-bg):not(.story) { position: relative; z-index: 1; }
-.view[data-view="home"] .hero { padding-block: 0; height: calc(100svh + var(--run, 0) * 100svh); }
+.view[data-view="home"] .hero { pointer-events: none; padding-block: 0; height: calc(100svh + var(--run, 0) * 100svh); }
 .view[data-view="home"] .hero-grid { position: sticky; top: var(--nav-h); height: calc(100svh - var(--nav-h)); display: flex; align-items: center; }
-.view[data-view="home"] .hero-copy { max-width: 46rem; opacity: var(--copy, 1); transform: translateY(calc((1 - var(--copy, 1)) * -36px)); }
+.view[data-view="home"] .hero-copy { pointer-events: auto; max-width: 46rem; opacity: var(--copy, 1); transform: translateY(calc((1 - var(--copy, 1)) * -36px)); }
 .view[data-view="home"].apart .hero-copy { pointer-events: none; }
 @media (max-width: 899px) {
   .view[data-view="home"] .hero-grid { align-items: flex-end; padding-bottom: 2.5rem; }
@@ -379,13 +379,8 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
   <div class="arm-bg" aria-hidden="true">
     <canvas></canvas>
     <div class="arm-scrim"></div>
-    <div class="arm-hud"><span class="arm-hud-l">01 · Robotic arm</span><span class="arm-hud-bar"><i></i></span><span class="arm-hud-n">EXPLODE 000%</span><button class="arm-pause" type="button" aria-pressed="false">Spin: on</button></div>
+    <div class="arm-hud"><span class="arm-hud-l">01 · Robotic arm</span><span class="arm-hud-bar"><i></i></span><span class="arm-hud-n">EXPLODE 000%</span><button class="arm-pause" type="button" aria-pressed="false">Spin: on</button><button class="arm-pause arm-auto" type="button" aria-pressed="false">Auto-scroll</button></div>
   </div>
-  <div class="story">
-    <article class="chap"><p class="ch-n">01 / 03</p><h2>Robotic arm</h2><p>A 3D-printed arm on servo joints, with a NEMA 17 stepper turning the base. Modeled and mated in OnShape.</p><a class="btn lift" href="#personal">View project</a></article>
-    <article class="chap"><p class="ch-n">02 / 03</p><h2>Manufacturing prototype</h2><p>Tile Tumble, a TSA state finalist: a laser-cut plywood frame holding 3D-printed interlocking puzzle tiles, with a detachable timer module.</p><a class="btn lift" href="#tsa">View project</a></article>
-    <article class="chap"><p class="ch-n">03 / 03</p><h2>RC firetruck</h2><p>The truck modeled in OnShape, my own KiCad boards, and the parts KiCad can't draw: battery, servo, stepper and four yellow TT motors, one per wheel.</p><a class="btn lift" href="#personal">View project</a></article>
-      </div>
   <header class="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">

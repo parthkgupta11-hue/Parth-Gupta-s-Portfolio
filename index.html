@@ -104,7 +104,7 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (min-width: 900px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 2rem; min-height: calc(100svh - var(--nav-h)); padding-block: 1.5rem; }
   .hero h1 { font-size: clamp(3.2rem, 5.3vw, 4.9rem); }
-  .hero .mv { width: min(100%, calc(100svh - var(--nav-h) - 9.5rem)); min-width: 24rem; justify-self: center; }
+  .hero .mv { width: min(100%, calc(100svh - var(--nav-h) - 11rem)); min-width: 24rem; justify-self: center; }
 }
 
 /* TAKE-APART VIEWER (arm.js). The line drawing is a plain image, so something is on screen before any 3D loads. */
@@ -116,35 +116,66 @@ html { -webkit-tap-highlight-color: transparent; }
 .mv.live .mv-stage > canvas { visibility: visible; }
 .mv.live .mv-stage > img { visibility: hidden; }
 .mv.is-still .mv-stage { cursor: default; touch-action: auto; }
-.mv.is-still .mv-bar, .mv:not(.live) .mv-toggle { visibility: hidden; }
+.mv:not(.live) .mv-toggle, .mv.is-still .mv-note { visibility: hidden; }
+.mv:not(.live) .mv-tabs button[aria-pressed="true"] { background: var(--fg); }
 @media (prefers-reduced-motion: no-preference) {
   .mv-stage > img { animation: plot 0.7s cubic-bezier(0.3, 0, 0.2, 1) backwards; }
   .mv.is-still .mv-stage > img { animation: none; }
 }
 @keyframes plot { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .mv-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem 1.25rem; min-height: 5rem; }
-.mv-toggle { min-width: 11.6rem; cursor: pointer; }
+.mv-toggle { width: 11.6rem; justify-self: start; cursor: pointer; }
 .mv-note { color: var(--muted); font-size: 0.98rem; line-height: 1.45; text-wrap: pretty; }
 .mv-note b { color: var(--fg); }
 @media (max-width: 520px) { .mv-bar { grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 9.5rem; } .mv-toggle { justify-self: start; } }
-.mv-labels { position: absolute; inset: 0; pointer-events: none; }
-.mv-label { position: absolute; left: 0; top: 0; pointer-events: auto; min-height: 44px; padding: 0 0.75rem; font: 700 0.92rem var(--sans); color: var(--fg); background: var(--bg); border: 2px solid var(--line); cursor: pointer; white-space: nowrap; opacity: 0; }
-@media (max-width: 520px) { .mv-label { padding: 0 0.5rem; font-size: 0.8rem; } }
-.mv-label:active { background: var(--line-in); }
-@media (hover: hover) { .mv-label:hover { background: var(--fg); color: var(--bg); } }
-.mv-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.mv-lines polyline { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.mv-lines circle { fill: var(--fg); stroke: var(--bg); stroke-width: 2; opacity: 0; }
-/* dot, then the line runs out to the label, then the label */
-.labelled .mv-lines circle { opacity: 1; transition: opacity 0.12s linear calc(var(--i) * 70ms); }
-.labelled .mv-lines polyline { stroke-dashoffset: 2; transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i) * 70ms + 60ms); }
-.labelled .mv-label { opacity: 1; transition: opacity 0.18s linear calc(var(--i) * 70ms + 220ms), background-color var(--t), color var(--t); }
+.mv-stage.zoomed { touch-action: none; }
+.mv-tools { position: absolute; right: 0; bottom: 0; display: flex; gap: 0.5rem; visibility: hidden; cursor: default; }
+.mv.live .mv-tools { visibility: visible; }
+.mv-tools button, .w-bar button { min-height: 44px; min-width: 44px; padding: 0; display: inline-grid; place-items: center; color: var(--fg); background: var(--bg); border: 2px solid var(--line); cursor: pointer; transition: scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+.mv-tools button[hidden] { display: none; }
+:is(.mv-tools, .w-bar) svg { width: 20px; height: 20px; }
+:is(.mv-tools, .w-bar, .mv-tabs) button:active { scale: 0.97; transition-duration: 80ms; }
+@media (hover: hover) { :is(.mv-tools, .w-bar) button:hover { background: var(--fg); color: var(--bg); } }
+
+/* Model tabs: the light block slides to the chosen one (after "tabs sliding", transitions.dev) */
+.mv-tabs { position: relative; display: flex; border: var(--bw) solid var(--line); }
+.mv-tabs::before { content: ""; position: absolute; left: 0; top: 0; width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0)); background: var(--fg); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+.mv-tabs button { position: relative; min-height: 46px; flex: 1 1 auto; padding: 0 0.9rem; border: 0; background: none; color: var(--fg); font: 700 0.95rem var(--sans); white-space: nowrap; cursor: pointer; transition: color 0.2s linear, scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
+.mv-tabs button[aria-pressed="true"] { color: var(--bg); }
+.mv-link { justify-self: end; font-weight: 700; color: var(--fg); text-underline-offset: 0.25em; min-height: 44px; display: inline-flex; align-items: center; }
+.hero .mv-bar { grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 1.25rem; padding-top: 0.75rem; }
+.hero .mv-tabs { justify-self: end; }
+@media (max-width: 1180px) { .hero .mv-bar { gap: 0.9rem 1rem; } .hero .mv-tabs { order: -2; grid-column: 1 / -1; justify-self: stretch; } .hero .mv-link { order: -1; justify-self: end; text-align: right; } .hero .mv-note { grid-column: 1 / -1; min-height: 2.9em; } .hero .mv-toggle { order: -1; } }
+@media (max-width: 520px) { .mv-tabs button { padding: 0 0.4rem; font-size: 0.88rem; } }
+
+/* PHOTO WHEEL (wheel.js): photos on a drum that turns by itself. Without JavaScript it is a row you can swipe. */
+.wheel { display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--bg); }
+.w-stage { position: relative; flex: 1; min-height: 21rem; overflow: auto hidden; }
+.w-drum { list-style: none; margin: 0; padding: 0; display: flex; gap: 1rem; height: 100%; }
+.w-drum li { position: relative; flex: none; width: 80%; aspect-ratio: var(--ar, 1); }
+.wheel .shot { min-height: 0; height: 100%; background: #000; border: 2px solid var(--line-2); }
+.wheel .shot.sheet { background: #fff; }
+.wheel .shot :is(img, video) { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-user-drag: none; }
+.wheel .shot.sheet img, .wheel .shot.fit :is(img, video) { object-fit: contain; }
+.wheel.live .w-stage { overflow: hidden; perspective: 1100px; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
+.wheel.live .w-stage.dragging { cursor: grabbing; }
+.wheel.live .w-drum { display: block; position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+.wheel.live .w-drum li { position: absolute; inset: 0; width: auto; aspect-ratio: auto; backface-visibility: hidden; }
+.wheel.live .w-drum li::after { content: ""; position: absolute; inset: 0; background: var(--bg); opacity: var(--dim, 0); pointer-events: none; }
+.w-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; border-top: var(--bw) solid var(--line-in); }
+.w-cap { flex: 1; min-width: 0; font-weight: 700; line-height: 1.3; text-wrap: balance; }
+.w-n { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-right: 0.5rem; }
+@media (max-width: 520px) { .w-n { display: none; } .w-stage { min-height: 19rem; } }
+/* a block with a 3D viewer keeps viewer and text side by side, and the wheel runs across the full width below */
+.block > .wheel { grid-column: 1 / -1; order: 3; border-top: var(--bw) solid var(--line-in); }
+.block > .wheel .w-stage { min-height: 24rem; }
+@media (max-width: 520px) { .block > .wheel .w-stage { min-height: 19rem; } }
 /* inside a project block */
 .media > .mv, .quad .mv { background: var(--bg); padding: 0 1.25rem 0.75rem; }
 .media > .mv + * { border-top: var(--bw) solid var(--line-in); }
-.quad figure.mv, .quad.r1 figure.mv { grid-column: 1 / -1; display: block; }
 .block:has(.mv) .body { justify-content: flex-start; }
-.media .mv-stage { max-width: 34rem; margin-inline: auto; }
+.media:has(> .mv) { background: var(--bg); justify-content: center; }
+.media .mv-stage { max-width: 32rem; margin-inline: auto; }
 
 /* Motion adapted from transitions.dev (free to use on a site): text states swap, button press, modal open / close */
 .t-text-swap { display: inline-block; transition: transform 150ms ease-in-out, filter 150ms ease-in-out, opacity 150ms ease-in-out; }
@@ -352,12 +383,14 @@ dialog { border: 0; padding: 0; background: transparent; width: min(96vw, 1400px
 dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
 @keyframes modal-in { from { opacity: 0; transform: scale(0.96); } }
 @keyframes fade-in { from { opacity: 0; } }
-dialog[open] { animation: modal-in 250ms cubic-bezier(0.22, 1, 0.36, 1); }
+dialog[open]:not(.from-photo) { animation: modal-in 250ms cubic-bezier(0.22, 1, 0.36, 1); }
 dialog[open]::backdrop { animation: fade-in 250ms ease-out; }
 dialog.is-closing, dialog.is-closing::backdrop { opacity: 0; transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1); }
 dialog.is-closing { transform: scale(0.96); }
 .dlg { background: var(--bg); padding: 1rem; display: grid; gap: 0.9rem; border: var(--bw) solid var(--line); box-shadow: var(--sh); }
-.dlg img { max-height: 76vh; width: 100%; object-fit: contain; background: #fff; border: var(--bw) solid var(--line); }
+.dlg [hidden] { display: none; }
+.dlg :is(img, video) { max-height: 76vh; width: 100%; object-fit: contain; background: #fff; border: var(--bw) solid var(--line); }
+.dlg :is(video, img:not(.sheet)) { background: #000; }
 .dlg .bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font: 700 0.85rem var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
 .dlg button { min-height: 44px; padding: 0 1rem; font: 700 0.85rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--bg); background: var(--fg); border: var(--bw) solid var(--line); cursor: pointer; }
 
@@ -406,9 +439,14 @@ dialog.is-closing { transform: scale(0.96); }
         <p class="hero-sub">I'm Parth Gupta, Class of 2028. I design parts in OnShape, lay out boards in KiCad, and program a Unitree Go2 in ROS 2.</p>
         <div class="actions"><a class="btn pri lift" href="#work">See the work <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a><a class="btn lift" href="#oxmaint">Robot work</a></div>
       </div>
-      <figure class="mv" data-model="fire">
-        <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my RC firetruck. Left and right arrow keys turn it."><img src="img/fire-lines.webp" width="1000" height="1000" alt="Line drawing of my RC firetruck" fetchpriority="high"></div>
-        <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note" aria-live="polite">Drag to turn it.</p></div>
+      <figure class="mv" data-model="fire" data-set>
+        <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my RC firetruck. Arrow keys turn it, plus and minus zoom."><img src="img/fire-lines.webp" width="1000" height="1000" alt="Line drawing of my RC firetruck" fetchpriority="high"></div>
+        <div class="mv-bar">
+          <button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button>
+          <div class="mv-tabs" role="group" aria-label="Choose a model"><button type="button" disabled data-model="fire" data-label="3D model: my RC firetruck. Arrow keys turn it, plus and minus zoom." data-href="#personal" data-link="About the firetruck" aria-pressed="true">Firetruck</button><button type="button" disabled data-model="arm" data-label="3D model: my robotic arm. Arrow keys turn it, plus and minus zoom." data-href="#personal" data-link="About the robotic arm" aria-pressed="false">Robotic arm</button><button type="button" disabled data-model="manu" data-label="3D model: the puzzle box. Arrow keys turn it, plus and minus zoom." data-href="#tsa" data-link="About the puzzle box" aria-pressed="false">Puzzle box</button></div>
+          <p class="mv-note t-text-swap">Drag to turn it.</p>
+          <a class="mv-link" href="#personal"><span class="t-text-swap">About the firetruck</span></a>
+        </div>
       </figure>
     </div>
   </header>
@@ -499,20 +537,20 @@ dialog.is-closing { transform: scale(0.96); }
       <article class="block">
         <div class="media">
           <figure class="mv" data-model="manu">
-            <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: the puzzle box. Left and right arrow keys turn it."><img src="img/manu-lines.webp" width="1000" height="1000" alt="Line drawing of the puzzle box" loading="lazy"></div>
-            <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note" aria-live="polite">Drag to turn it.</p></div>
+          <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: the puzzle box. Arrow keys turn it, plus and minus zoom."><img src="img/manu-lines.webp" width="1000" height="1000" alt="Line drawing of the puzzle box" loading="lazy"></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn it.</p></div>
           </figure>
-          <div class="pair">
-            <button class="shot" type="button" data-full="img/puzzle-box-timer.jpg" data-title="Puzzle box with timer attached"><img src="img/puzzle-box-timer.jpg" width="1600" height="1200" alt="Laser-cut plywood tray holding black 3D printed tiles, with a black timer module attached on one side" loading="lazy"></button>
-            <video controls muted playsinline loop preload="metadata" poster="img/timer-count-poster.jpg" src="img/timer-count.mp4" aria-label="The timer module counting up on its four-digit display"></video>
-          </div>
-          <div class="thumbs sq">
-            <button class="shot" type="button" data-full="img/puzzle-box-side.jpg" data-title="Timer module beside the box"><img src="img/puzzle-box-side.jpg" width="1600" height="1200" alt="Timer module showing 00:22 next to the plywood box, which is engraved Attach The Timer Here" loading="lazy"></button>
-            <button class="shot" type="button" data-full="img/puzzle-tiles.jpg" data-title="Printed tiles"><img src="img/puzzle-tiles.jpg" width="1200" height="1600" alt="Pile of black 3D printed tiles with grooves and tabs" loading="lazy"></button>
-            <button class="shot" type="button" data-full="img/puzzle-timer-electronics.jpg" data-title="Timer electronics"><img src="img/puzzle-timer-electronics.jpg" width="1200" height="1600" alt="Arduino Nano Every wired to a four-digit display and a 9V battery" loading="lazy"></button>
-            <button class="shot" type="button" data-full="img/puzzle-box-parts.jpg" data-title="Laser-cut parts"><img src="img/puzzle-box-parts.jpg" width="1200" height="1600" alt="Laser-cut plywood box with finger joints and loose wooden strips" loading="lazy"></button>
-          </div>
-          <button class="shot sheet" type="button" style="flex:none;aspect-ratio:4/3" data-full="img/puzzle-assembly-drawing.png" data-title="Isometric assembly drawing"><img src="img/puzzle-assembly-drawing.png" width="2151" height="1521" alt="Isometric assembly drawing of the puzzle box with a numbered parts list" loading="lazy"></button>
+        </div>
+        <div class="wheel" data-ar="1.2" style="--ar:1.2" role="group" aria-label="Photos: Manufacturing Prototype">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Puzzle box with timer attached"><button class="shot" type="button" data-full="img/puzzle-box-timer.jpg" data-title="Puzzle box with timer attached"><img src="img/puzzle-box-timer.jpg" width="1600" height="1200" alt="Laser-cut plywood tray holding black 3D printed tiles, with a black timer module attached on one side" loading="lazy"></button></li>
+            <li data-cap="The timer counting up"><button class="shot" type="button" data-video="img/timer-count.mp4" data-title="The timer counting up" aria-label="Play video: The timer module counting up on its four-digit display"><video muted playsinline loop preload="none" poster="img/timer-count-poster.jpg" src="img/timer-count-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+            <li data-cap="Timer module beside the box"><button class="shot" type="button" data-full="img/puzzle-box-side.jpg" data-title="Timer module beside the box"><img src="img/puzzle-box-side.jpg" width="1600" height="1200" alt="Timer module showing 00:22 next to the plywood box, which is engraved Attach The Timer Here" loading="lazy"></button></li>
+            <li data-cap="Printed tiles"><button class="shot" type="button" data-full="img/puzzle-tiles.jpg" data-title="Printed tiles"><img src="img/puzzle-tiles.jpg" width="1200" height="1600" alt="Pile of black 3D printed tiles with grooves and tabs" loading="lazy"></button></li>
+            <li data-cap="Timer electronics"><button class="shot" type="button" data-full="img/puzzle-timer-electronics.jpg" data-title="Timer electronics"><img src="img/puzzle-timer-electronics.jpg" width="1200" height="1600" alt="Arduino Nano Every wired to a four-digit display and a 9V battery" loading="lazy"></button></li>
+            <li data-cap="Laser-cut parts"><button class="shot" type="button" data-full="img/puzzle-box-parts.jpg" data-title="Laser-cut parts"><img src="img/puzzle-box-parts.jpg" width="1200" height="1600" alt="Laser-cut plywood box with finger joints and loose wooden strips" loading="lazy"></button></li>
+            <li data-cap="Isometric assembly drawing"><button class="shot sheet" type="button" data-full="img/puzzle-assembly-drawing.png" data-title="Isometric assembly drawing"><img src="img/puzzle-assembly-drawing.png" width="2151" height="1521" alt="Isometric assembly drawing of the puzzle box with a numbered parts list" loading="lazy"></button></li>
+          </ul></div>
         </div>
         <div class="body">
           <p class="tag">Manufacturing · Assembly</p>
@@ -530,13 +568,15 @@ dialog.is-closing { transform: scale(0.96); }
       </article>
       <article class="block flip">
         <div class="media">
-          <button class="shot" type="button" style="flex:none;aspect-ratio:4/3" data-full="img/solar-car-side.jpg" data-title="Solar sprint car, side view"><img src="img/solar-car-side.jpg" width="752" height="512" alt="Solar sprint car with a large solar panel mounted above a blue 3D printed chassis" loading="lazy"></button>
-          <div class="thumbs tri">
-            <button class="shot fit" type="button" data-full="img/solar-car-top.jpg" data-title="Solar sprint car, top view"><img src="img/solar-car-top.jpg" width="500" height="784" alt="Top view of the solar panel with a paper rocket flame at the rear" loading="lazy"></button>
-            <button class="shot" type="button" data-full="img/solar-diorama.jpg" data-title="Space-themed display box"><img src="img/solar-diorama.jpg" width="704" height="532" alt="Black display box with a painted comet, planets and a moon" loading="lazy"></button>
-            <button class="shot" type="button" data-full="img/solar-sign.jpg" data-title="Display lid"><img src="img/solar-sign.jpg" width="700" height="520" alt="Black display lid painted like a galaxy and labeled 1269 Denmark" loading="lazy"></button>
-          </div>
-          <button class="shot sheet" type="button" style="flex:none;aspect-ratio:4/3" data-full="img/solar-drawing.png" data-title="Solar sprint car drawing"><img src="img/solar-drawing.png" width="1870" height="1445" alt="Third-angle drawing of the solar sprint car with dimensions and a parts list" loading="lazy"></button>
+        <div class="wheel" data-ar="1.25" style="--ar:1.25" role="group" aria-label="Photos: Senior Solar Sprint Car">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Solar sprint car, side view"><button class="shot" type="button" data-full="img/solar-car-side.jpg" data-title="Solar sprint car, side view"><img src="img/solar-car-side.jpg" width="752" height="512" alt="Solar sprint car with a large solar panel mounted above a blue 3D printed chassis" loading="lazy"></button></li>
+            <li data-cap="Solar sprint car, top view"><button class="shot fit" type="button" data-full="img/solar-car-top.jpg" data-title="Solar sprint car, top view"><img src="img/solar-car-top.jpg" width="500" height="784" alt="Top view of the solar panel with a paper rocket flame at the rear" loading="lazy"></button></li>
+            <li data-cap="Space-themed display box"><button class="shot" type="button" data-full="img/solar-diorama.jpg" data-title="Space-themed display box"><img src="img/solar-diorama.jpg" width="704" height="532" alt="Black display box with a painted comet, planets and a moon" loading="lazy"></button></li>
+            <li data-cap="Display lid"><button class="shot" type="button" data-full="img/solar-sign.jpg" data-title="Display lid"><img src="img/solar-sign.jpg" width="700" height="520" alt="Black display lid painted like a galaxy and labeled 1269 Denmark" loading="lazy"></button></li>
+            <li data-cap="Solar sprint car drawing"><button class="shot sheet" type="button" data-full="img/solar-drawing.png" data-title="Solar sprint car drawing"><img src="img/solar-drawing.png" width="1870" height="1445" alt="Third-angle drawing of the solar sprint car with dimensions and a parts list" loading="lazy"></button></li>
+          </ul></div>
+        </div>
         </div>
         <div class="body">
           <p class="tag">Mechanical · Electrical</p>
@@ -578,8 +618,12 @@ dialog.is-closing { transform: scale(0.96); }
 
       <article class="block flip">
         <div class="media">
-          <button class="shot" type="button" style="flex:none;aspect-ratio:4/3" data-full="img/bearing-spinner.jpg" data-title="Bearing Spinner"><img src="img/bearing-spinner.jpg" width="1200" height="1600" alt="Blue 3D printed fidget spinner with a printed roller bearing in the center and black rings around it" loading="lazy"></button>
-          <div class="clip"><video controls muted playsinline loop preload="metadata" poster="img/bearing-spinner-poster.jpg" src="img/bearing-spinner.mp4" aria-label="A blue double-stacked fidget spinner being spun on a table"></video></div>
+        <div class="wheel" data-ar="0.9" style="--ar:0.9" role="group" aria-label="Photos: Bearing Spinner">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Bearing Spinner"><button class="shot" type="button" data-full="img/bearing-spinner.jpg" data-title="Bearing Spinner"><img src="img/bearing-spinner.jpg" width="1200" height="1600" alt="Blue 3D printed fidget spinner with a printed roller bearing in the center and black rings around it" loading="lazy"></button></li>
+            <li data-cap="Spinning"><button class="shot" type="button" data-video="img/bearing-spinner.mp4" data-title="Spinning" aria-label="Play video: A blue double-stacked fidget spinner being spun on a table"><video muted playsinline loop preload="none" poster="img/bearing-spinner-poster.jpg" src="img/bearing-spinner-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+          </ul></div>
+        </div>
         </div>
         <div class="body">
           <p class="tag">Mechanism · 3D print</p>
@@ -640,30 +684,17 @@ dialog.is-closing { transform: scale(0.96); }
     </div>
     <div class="stack">
       <article class="block">
-        <div class="media"><div class="quad">
-          <p class="grp">Hardware</p>
-          <figure class="half">
-            <button class="shot" type="button" data-full="img/go2-jetson.jpg" data-title="Jetson Orin Nano and DC-DC converter on the Go2 Air"><img src="img/go2-jetson.jpg" width="1200" height="1600" style="object-position:50% 38%" alt="Jetson Orin Nano board and a DC-DC converter wired onto the back of a Unitree Go2 Air" loading="lazy"></button>
-            <figcaption>On the dog</figcaption>
-          </figure>
-          <figure class="half">
-            <button class="shot sheet" type="button" data-full="img/dog-back-plate-v2.png" data-title="Dog Back Plate v2 drawing"><img src="img/dog-back-plate-v2.png" width="2400" height="1855" alt="Engineering drawing of the Dog Back Plate v2" loading="lazy"></button>
-            <figcaption>Back plate drawing</figcaption>
-          </figure>
-          <p class="grp">Behaviors</p>
-          <figure class="half">
-            <video controls muted playsinline loop preload="metadata" poster="img/go2-line-follow-poster.jpg" src="img/go2-line-follow.mp4" aria-label="The Go2 Air following a blue tape line on the floor"></video>
-            <figcaption>Line follow</figcaption>
-          </figure>
-          <figure class="half">
-            <video controls muted playsinline loop preload="metadata" poster="img/go2-follow-me-poster.jpg" src="img/go2-follow-me.mp4" aria-label="The Go2 Air walking through a house following a person"></video>
-            <figcaption>Follow me</figcaption>
-          </figure>
-          <figure class="wide">
-            <video controls muted playsinline loop preload="metadata" poster="img/go2-car-localization-poster.jpg" src="img/go2-car-localization.mp4" aria-label="The Go2 Air orbiting a blue Tesla, with its camera view on the left and a top-down map of its estimated position relative to the car on the right"></video>
-            <figcaption>Localizing around a car</figcaption>
-          </figure>
-        </div></div>
+        <div class="media">
+        <div class="wheel" data-ar="0.95" style="--ar:0.95" role="group" aria-label="Photos: Unitree Go2 Quadruped">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="On the dog"><button class="shot" type="button" data-full="img/go2-jetson.jpg" data-title="Jetson Orin Nano and DC-DC converter on the Go2 Air"><img src="img/go2-jetson.jpg" width="1200" height="1600" style="object-position:50% 38%" alt="Jetson Orin Nano board and a DC-DC converter wired onto the back of a Unitree Go2 Air" loading="lazy"></button></li>
+            <li data-cap="Back plate drawing"><button class="shot sheet" type="button" data-full="img/dog-back-plate-v2.png" data-title="Dog Back Plate v2 drawing"><img src="img/dog-back-plate-v2.png" width="2400" height="1855" alt="Engineering drawing of the Dog Back Plate v2" loading="lazy"></button></li>
+            <li data-cap="Line follow"><button class="shot" type="button" data-video="img/go2-line-follow.mp4" data-title="Line follow" aria-label="Play video: The Go2 Air following a blue tape line on the floor"><video muted playsinline loop preload="none" poster="img/go2-line-follow-poster.jpg" src="img/go2-line-follow-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+            <li data-cap="Follow me"><button class="shot" type="button" data-video="img/go2-follow-me.mp4" data-title="Follow me" aria-label="Play video: The Go2 Air walking through a house following a person"><video muted playsinline loop preload="none" poster="img/go2-follow-me-poster.jpg" src="img/go2-follow-me-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+            <li data-cap="Localizing around a car"><button class="shot fit" type="button" data-video="img/go2-car-localization.mp4" data-title="Localizing around a car" aria-label="Play video: The Go2 Air orbiting a blue Tesla, with its camera view on the left and a top-down map of its estimated position relative to the car on the right"><video muted playsinline loop preload="none" poster="img/go2-car-localization-poster.jpg" src="img/go2-car-localization-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+          </ul></div>
+        </div>
+        </div>
         <div class="body">
           <p class="tag">Robotics · CAD · Software</p>
           <h3>Unitree Go2 Quadruped</h3>
@@ -676,16 +707,14 @@ dialog.is-closing { transform: scale(0.96); }
         </div>
       </article>
       <article class="block">
-        <div class="media"><div class="quad r1">
-          <figure class="wide">
-            <button class="shot sheet" type="button" data-full="img/fanuc-camera-mount.png" data-title="FANUC 200-IC Camera Mount drawing"><img src="img/fanuc-camera-mount.png" width="2400" height="1855" alt="Engineering drawing of the FANUC 200-IC camera mount" loading="lazy"></button>
-            <figcaption>Camera mount drawing</figcaption>
-          </figure>
-          <figure class="wide">
-            <button class="shot portrait" type="button" data-full="img/fanuc-robot.jpg" data-title="FANUC LR Mate 200iC"><img src="img/fanuc-robot.jpg" width="1200" height="1600" alt="Yellow FANUC LR Mate 200iC robot arm bolted to a plywood base on a wooden pallet, with a gripper and blue air lines" loading="lazy"></button>
-            <figcaption>FANUC LR Mate 200iC</figcaption>
-          </figure>
-        </div></div>
+        <div class="media">
+        <div class="wheel" data-ar="0.95" style="--ar:0.95" role="group" aria-label="Photos: FANUC 200-IC">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="FANUC LR Mate 200iC"><button class="shot" type="button" data-full="img/fanuc-robot.jpg" data-title="FANUC LR Mate 200iC"><img src="img/fanuc-robot.jpg" width="1200" height="1600" alt="Yellow FANUC LR Mate 200iC robot arm bolted to a plywood base on a wooden pallet, with a gripper and blue air lines" loading="lazy"></button></li>
+            <li data-cap="Camera mount drawing"><button class="shot sheet" type="button" data-full="img/fanuc-camera-mount.png" data-title="FANUC 200-IC Camera Mount drawing"><img src="img/fanuc-camera-mount.png" width="2400" height="1855" alt="Engineering drawing of the FANUC 200-IC camera mount" loading="lazy"></button></li>
+          </ul></div>
+        </div>
+        </div>
         <div class="body">
           <p class="tag">Robotics · CAD</p>
           <h3>FANUC 200-IC</h3>
@@ -697,24 +726,16 @@ dialog.is-closing { transform: scale(0.96); }
         </div>
       </article>
       <article class="block flip">
-        <div class="media"><div class="quad r1">
-          <figure>
-            <button class="shot portrait" type="button" data-full="img/unitree-r1.jpg" data-title="Unitree R1"><img src="img/unitree-r1.jpg" width="1200" height="1600" alt="White and navy Unitree R1 humanoid robot standing on a wood floor" loading="lazy"></button>
-            <figcaption>Unitree R1</figcaption>
-          </figure>
-          <figure>
-            <video controls muted playsinline loop preload="metadata" poster="img/r1-kungfu-poster.jpg" src="img/r1-kungfu.mp4" aria-label="The Unitree R1 humanoid performing kung fu style moves in a yard"></video>
-            <figcaption>Kung fu moves</figcaption>
-          </figure>
-          <figure>
-            <button class="shot sheet portrait" type="button" data-full="img/r1-head-mount.jpg" data-title="Head camera mount, CAD" ><img src="img/r1-head-mount.jpg" width="577" height="738" alt="CAD model of a camera mount sitting on top of the R1 humanoid's orange head" loading="lazy"></button>
-            <figcaption>Head camera mount (CAD)</figcaption>
-          </figure>
-          <figure>
-            <button class="shot portrait" type="button" data-full="img/r1-camera-mount.jpg" data-title="Printed camera mount"><img src="img/r1-camera-mount.jpg" width="787" height="1400" alt="Blue 3D printed camera housing with a black camera on a curved white printed mount, sitting on a desk" loading="lazy"></button>
-            <figcaption>Printed camera mount</figcaption>
-          </figure>
-        </div></div>
+        <div class="media">
+        <div class="wheel" data-ar="0.78" style="--ar:0.78" role="group" aria-label="Photos: Unitree R1 Humanoid">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Unitree R1"><button class="shot" type="button" data-full="img/unitree-r1.jpg" data-title="Unitree R1"><img src="img/unitree-r1.jpg" width="1200" height="1600" alt="White and navy Unitree R1 humanoid robot standing on a wood floor" loading="lazy"></button></li>
+            <li data-cap="Kung fu moves"><button class="shot" type="button" data-video="img/r1-kungfu.mp4" data-title="Kung fu moves" aria-label="Play video: The Unitree R1 humanoid performing kung fu style moves in a yard"><video muted playsinline loop preload="none" poster="img/r1-kungfu-poster.jpg" src="img/r1-kungfu-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+            <li data-cap="Head camera mount (CAD)"><button class="shot sheet" type="button" data-full="img/r1-head-mount.jpg" data-title="Head camera mount, CAD"><img src="img/r1-head-mount.jpg" width="577" height="738" alt="CAD model of a camera mount sitting on top of the R1 humanoid's orange head" loading="lazy"></button></li>
+            <li data-cap="Printed camera mount"><button class="shot" type="button" data-full="img/r1-camera-mount.jpg" data-title="Printed camera mount"><img src="img/r1-camera-mount.jpg" width="787" height="1400" alt="Blue 3D printed camera housing with a black camera on a curved white printed mount, sitting on a desk" loading="lazy"></button></li>
+          </ul></div>
+        </div>
+        </div>
         <div class="body">
           <p class="tag">Robotics · CAD · Software</p>
           <h3>Unitree R1 Humanoid</h3>
@@ -727,16 +748,14 @@ dialog.is-closing { transform: scale(0.96); }
         </div>
       </article>
       <article class="block">
-        <div class="media"><div class="quad r1">
-          <figure class="wide land">
-            <video controls muted playsinline loop preload="metadata" poster="img/vr-session-poster.jpg" src="img/vr-session.mp4" aria-label="A simulated R1 humanoid seen from behind on a grid floor in Isaac Sim, raising its arms as the operator moves in the headset"></video>
-            <figcaption>Headset view in Isaac Sim</figcaption>
-          </figure>
-          <figure class="wide land">
-            <video controls muted playsinline loop preload="metadata" poster="img/r1-training-poster.jpg" src="img/r1-training.mp4" aria-label="Dozens of simulated R1 humanoids on a grid floor early in walking policy training, many still wobbling"></video>
-            <figcaption>Walking policy training, iteration 100 (2x)</figcaption>
-          </figure>
-        </div></div>
+        <div class="media">
+        <div class="wheel" data-ar="1.6" style="--ar:1.6" role="group" aria-label="Photos: R1 VR Teleoperation">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Headset view in Isaac Sim"><button class="shot fit" type="button" data-video="img/vr-session.mp4" data-title="Headset view in Isaac Sim" aria-label="Play video: A simulated R1 humanoid seen from behind on a grid floor in Isaac Sim, raising its arms as the operator moves in the headset"><video muted playsinline loop preload="none" poster="img/vr-session-poster.jpg" src="img/vr-session-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+            <li data-cap="Walking policy training, iteration 100 (2x)"><button class="shot fit" type="button" data-video="img/r1-training.mp4" data-title="Walking policy training, iteration 100 (2x)" aria-label="Play video: Dozens of simulated R1 humanoids on a grid floor early in walking policy training, many still wobbling"><video muted playsinline loop preload="none" poster="img/r1-training-poster.jpg" src="img/r1-training-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+          </ul></div>
+        </div>
+        </div>
         <div class="body">
           <p class="tag">Robotics · VR · Software</p>
           <h3>R1 VR Teleoperation</h3>
@@ -750,20 +769,15 @@ dialog.is-closing { transform: scale(0.96); }
         </div>
       </article>
       <article class="block">
-        <div class="media"><div class="quad r1">
-          <figure>
-            <button class="shot" type="button" data-full="img/jetson-case-prints.jpg" data-title="Jetson Nano casings, printed"><img src="img/jetson-case-prints.jpg" width="1600" height="1200" alt="Two 3D printed cases with the Oxmaint AI logo, a black one with a window and an orange one with vent slots" loading="lazy"></button>
-            <figcaption>Printed cases</figcaption>
-          </figure>
-          <figure>
-            <button class="shot" type="button" data-full="img/oxmaint-plate.jpg" data-title="Printed Oxmaint AI plate"><img src="img/oxmaint-plate.jpg" width="1600" height="1200" alt="Black 3D printed plate with the Oxmaint AI bull logo, two vertical slots and four corner mounting holes" loading="lazy"></button>
-            <figcaption>Printed plate</figcaption>
-          </figure>
-          <figure class="wide">
-            <button class="shot sheet" type="button" data-full="img/jetson-nano-casing.png" data-title="NVIDIA Jetson Nano Casing drawing"><img src="img/jetson-nano-casing.png" width="2400" height="1855" alt="Engineering drawing of the NVIDIA Jetson Nano casing" loading="lazy"></button>
-            <figcaption>Casing drawing</figcaption>
-          </figure>
-        </div></div>
+        <div class="media">
+        <div class="wheel" data-ar="1.3" style="--ar:1.3" role="group" aria-label="Photos: Jetson Nano Casing">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Printed cases"><button class="shot" type="button" data-full="img/jetson-case-prints.jpg" data-title="Jetson Nano casings, printed"><img src="img/jetson-case-prints.jpg" width="1600" height="1200" alt="Two 3D printed cases with the Oxmaint AI logo, a black one with a window and an orange one with vent slots" loading="lazy"></button></li>
+            <li data-cap="Printed plate"><button class="shot" type="button" data-full="img/oxmaint-plate.jpg" data-title="Printed Oxmaint AI plate"><img src="img/oxmaint-plate.jpg" width="1600" height="1200" alt="Black 3D printed plate with the Oxmaint AI bull logo, two vertical slots and four corner mounting holes" loading="lazy"></button></li>
+            <li data-cap="Casing drawing"><button class="shot sheet" type="button" data-full="img/jetson-nano-casing.png" data-title="NVIDIA Jetson Nano Casing drawing"><img src="img/jetson-nano-casing.png" width="2400" height="1855" alt="Engineering drawing of the NVIDIA Jetson Nano casing" loading="lazy"></button></li>
+          </ul></div>
+        </div>
+        </div>
         <div class="body">
           <p class="tag">Robotics · CAD · Enclosure</p>
           <h3>Jetson Nano Casing</h3>
@@ -791,11 +805,13 @@ dialog.is-closing { transform: scale(0.96); }
     <div class="stack">
       <article class="block">
         <div class="media">
-          <div class="clip"><video controls playsinline loop preload="metadata" poster="img/firetruck-drive-poster.jpg" src="img/firetruck-drive.mp4" aria-label="The RC firetruck driving across a table, controlled with a PS5 controller"></video></div>
-          <div class="thumbs lg">
-            <button class="shot" type="button" style="grid-column:1/-1;aspect-ratio:4/3" data-full="img/firetruck-pcb.jpg" data-title="Firetruck control PCB"><img src="img/firetruck-pcb.jpg" width="1600" height="1200" alt="Green custom PCB with an ESP32 DevKit, XT60 connector, buck converter, stepper connector, buzzer and four LEDs" loading="lazy"></button>
-            <button class="shot" type="button" style="grid-column:1/-1;aspect-ratio:1/1" data-full="img/firetruck-bench.jpg" data-title="Bench test with the PS5 controller"><img src="img/firetruck-bench.jpg" style="object-position:50% 50%" width="720" height="1280" alt="The board wired to a stepper, two drive motors and a battery on a bench, with a PS5 controller and the LED board in hand" loading="lazy"></button>
-          </div>
+        <div class="wheel" data-ar="0.9" style="--ar:0.9" role="group" aria-label="Photos: RC Firetruck">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Driving with the PS5 controller"><button class="shot" type="button" data-video="img/firetruck-drive.mp4" data-title="Driving with the PS5 controller" aria-label="Play video: The RC firetruck driving across a table, controlled with a PS5 controller"><video muted playsinline loop preload="none" poster="img/firetruck-drive-poster.jpg" src="img/firetruck-drive-loop.mp4" tabindex="-1" aria-hidden="true"></video></button></li>
+            <li data-cap="Firetruck control PCB"><button class="shot" type="button" data-full="img/firetruck-pcb.jpg" data-title="Firetruck control PCB"><img src="img/firetruck-pcb.jpg" width="1600" height="1200" alt="Green custom PCB with an ESP32 DevKit, XT60 connector, buck converter, stepper connector, buzzer and four LEDs" loading="lazy"></button></li>
+            <li data-cap="Bench test with the PS5 controller"><button class="shot" type="button" data-full="img/firetruck-bench.jpg" data-title="Bench test with the PS5 controller"><img src="img/firetruck-bench.jpg" style="object-position:50% 50%" width="720" height="1280" alt="The board wired to a stepper, two drive motors and a battery on a bench, with a PS5 controller and the LED board in hand" loading="lazy"></button></li>
+          </ul></div>
+        </div>
         </div>
         <div class="body">
           <p class="tag">Electronics · PCB design</p>
@@ -821,24 +837,19 @@ dialog.is-closing { transform: scale(0.96); }
         </div>
       </article>
       <article class="block flip">
-        <div class="media"><div class="quad r1">
+        <div class="media">
           <figure class="mv" data-model="arm">
-            <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my robotic arm. Left and right arrow keys turn it."><img src="img/arm-lines.webp" width="1000" height="1000" alt="Line drawing of my robotic arm" loading="lazy"></div>
-            <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note" aria-live="polite">Drag to turn it.</p></div>
+          <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my robotic arm. Arrow keys turn it, plus and minus zoom."><img src="img/arm-lines.webp" width="1000" height="1000" alt="Line drawing of my robotic arm" loading="lazy"></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn it.</p></div>
           </figure>
-          <figure class="wide">
-            <button class="shot sheet" type="button" data-full="img/robot-arm-cad.jpg" data-title="Robotic arm CAD model"><img src="img/robot-arm-cad.jpg" width="1138" height="888" alt="CAD model of the robotic arm: a light blue arm with black servos at each joint and a two-finger gripper on a blue square base" loading="lazy"></button>
-            <figcaption>OnShape model</figcaption>
-          </figure>
-          <figure class="wide">
-            <button class="shot portrait" type="button" data-full="img/robot-arm.jpg" data-title="Robotic arm, printed"><img src="img/robot-arm.jpg" width="1200" height="1600" alt="Red 3D printed robotic arm with black servos, a pink-labeled servo and a two-finger gripper, wired up on a workbench" loading="lazy"></button>
-            <figcaption>Printed and assembled</figcaption>
-          </figure>
-          <figure class="wide">
-            <button class="shot sheet" type="button" data-full="img/robot-arm-schematic.png" data-title="Robotic arm KiCad schematic"><img src="img/robot-arm-schematic.png" width="1516" height="1031" alt="KiCad schematic of the arm's power board: ESP32 connectors, reverse polarity protection, 3.3 V and 6 V buck converters, five servo connectors and a TMC2209 stepper driver" loading="lazy"></button>
-            <figcaption>KiCad schematic</figcaption>
-          </figure>
-        </div></div>
+        </div>
+        <div class="wheel" data-ar="1.05" style="--ar:1.05" role="group" aria-label="Photos: Robotic Arm">
+          <div class="w-stage"><ul class="w-drum">
+            <li data-cap="Printed and assembled"><button class="shot" type="button" data-full="img/robot-arm.jpg" data-title="Robotic arm, printed"><img src="img/robot-arm.jpg" width="1200" height="1600" alt="Red 3D printed robotic arm with black servos, a pink-labeled servo and a two-finger gripper, wired up on a workbench" loading="lazy"></button></li>
+            <li data-cap="OnShape model"><button class="shot sheet" type="button" data-full="img/robot-arm-cad.jpg" data-title="Robotic arm CAD model"><img src="img/robot-arm-cad.jpg" width="1138" height="888" alt="CAD model of the robotic arm: a light blue arm with black servos at each joint and a two-finger gripper on a blue square base" loading="lazy"></button></li>
+            <li data-cap="KiCad schematic"><button class="shot sheet" type="button" data-full="img/robot-arm-schematic.png" data-title="Robotic arm KiCad schematic"><img src="img/robot-arm-schematic.png" width="1516" height="1031" alt="KiCad schematic of the arm's power board: ESP32 connectors, reverse polarity protection, 3.3 V and 6 V buck converters, five servo connectors and a TMC2209 stepper driver" loading="lazy"></button></li>
+          </ul></div>
+        </div>
         <div class="body">
           <p class="tag">Robotics · 3D printing</p>
           <h3>Robotic Arm</h3>
@@ -899,10 +910,11 @@ dialog.is-closing { transform: scale(0.96); }
   </div>
 </footer>
 
-<dialog id="viewer" aria-label="Enlarged image">
+<dialog id="viewer" aria-label="Enlarged photo or video">
   <div class="dlg">
     <div class="bar"><span id="viewer-title"></span><button type="button" id="viewer-close">Close</button></div>
     <img id="viewer-img" alt="">
+    <video id="viewer-video" controls playsinline loop hidden></video>
   </div>
 </dialog>
 
@@ -910,13 +922,14 @@ dialog.is-closing { transform: scale(0.96); }
   // Each 3D viewer loads when it is about to be seen. Without WebGL, or on data saver, a finished picture stays instead.
   (function () {
     var all = document.querySelectorAll('.mv'), net = navigator.connection || {};
-    function still(el) { var i = el.querySelector('img'); i.src = 'img/' + el.dataset.model + '-still.webp'; el.classList.add('is-still'); el.querySelector('.mv-stage').removeAttribute('tabindex'); }
+    function still(el) { var i = el.querySelector('img'); i.src = 'img/' + el.dataset.model + '-still.webp';
+      el.querySelectorAll('.mv-tabs button').forEach(function (t, k, all) { t.disabled = false; t.onclick = function () { all.forEach(function (b) { b.setAttribute('aria-pressed', String(b === t)); }); i.src = 'img/' + t.dataset.model + '-still.webp'; i.alt = t.dataset.label.split('.')[0]; var a = el.querySelector('.mv-link'); a.href = t.dataset.href; a.firstElementChild.textContent = t.dataset.link; }; }); el.classList.add('is-still'); el.querySelector('.mv-stage').removeAttribute('tabindex'); }
     if (net.saveData || /(^|-)2g$/.test(net.effectiveType || '') || !('IntersectionObserver' in window)) { all.forEach(still); return; }
     var io = new IntersectionObserver(function (seen) {
       seen.forEach(function (e) {
         if (!e.isIntersecting) return;
         io.unobserve(e.target);
-        import('./arm.js?v=3').then(function (m) { return m.mount(e.target); }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });
+        import('./arm.js?v=4').then(function (m) { return m.mount(e.target); }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });
       });
     }, { rootMargin: '300px' });
     all.forEach(function (el) { io.observe(el); });
@@ -1040,26 +1053,42 @@ dialog.is-closing { transform: scale(0.96); }
   var dlg = document.getElementById('viewer');
   var img = document.getElementById('viewer-img');
   var title = document.getElementById('viewer-title');
-  document.querySelectorAll('.shot[data-full]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      img.src = b.getAttribute('data-full');
-      img.alt = b.getAttribute('data-title') || '';
-      title.textContent = b.getAttribute('data-title') || '';
-      try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
-    });
+  // The photo grows out of the place you clicked and goes back there when you close it.
+  var film = document.getElementById('viewer-video'), from = null;
+  function grow(back) {
+    var a = from && from.getBoundingClientRect(), b = dlg.getBoundingClientRect();
+    if (!a || !a.width || !b.width || a.bottom < 0 || a.top > innerHeight || !dlg.animate) return null;
+    var k = { transformOrigin: '0 0', transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px) scale(' + a.width / b.width + ',' + a.height / b.height + ')', opacity: 0.2 };
+    var z = { transformOrigin: '0 0', transform: 'none', opacity: 1 };
+    return dlg.animate(back ? [z, k] : [k, z], { duration: back ? 200 : 320, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.shot[data-full], .shot[data-video]'); if (!b) return;
+    var clip = b.getAttribute('data-video'), name = b.getAttribute('data-title') || '', calm = motion && motion.matches;
+    from = b; img.hidden = !!clip; film.hidden = !clip; title.textContent = name;
+    function open() {
+      dlg.classList.toggle('from-photo', !calm); try { dlg.showModal(); } catch (x) { dlg.setAttribute('open', ''); }
+      if (!calm) grow(false);
+    }
+    if (clip) { film.poster = b.querySelector('video').poster; film.src = clip; film.setAttribute('aria-label', b.getAttribute('aria-label') || name); open(); if (!calm) { var q = film.play(); if (q) q.catch(function () {}); } return; }
+    img.classList.toggle('sheet', b.classList.contains('sheet'));
+    img.alt = (b.querySelector('img') || {}).alt || name; img.src = b.getAttribute('data-full');
+    if (img.decode) { var go = false, once = function () { if (!go) { go = true; open(); } }; img.decode().then(once, once); setTimeout(once, 250); } else open();
   });
+  dlg.addEventListener('close', function () { film.pause(); film.removeAttribute('src'); film.load(); });
   function closeViewer() {
     if (!dlg.close) { dlg.removeAttribute('open'); return; }
     if (motion && motion.matches) { dlg.close(); return; }
     if (dlg.classList.contains('is-closing')) return;
-    dlg.classList.add('is-closing');
-    setTimeout(function () { dlg.close(); dlg.classList.remove('is-closing'); }, 150);
+    var a = grow(true); if (!a) dlg.classList.add('is-closing');
+    setTimeout(function () { dlg.close(); dlg.classList.remove('is-closing'); }, a ? 185 : 150);
   }
   document.getElementById('viewer-close').addEventListener('click', closeViewer);
   dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeViewer(); });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) closeViewer(); });
 })();
 </script>
+<script src="wheel.js?v=1"></script>
 
 </body>
 </html>

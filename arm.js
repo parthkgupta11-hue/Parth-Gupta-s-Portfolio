@@ -1,27 +1,12 @@
 // Take-apart 3D viewers. Each <figure class="mv" data-model="..."> on the page becomes one: my real CAD, drawn as lines,
-// then filled in. A button takes it apart, dragging turns it, and (on the firetruck) labels open a close-up of a part.
-// Nothing here listens to scrolling, and nothing is drawn unless something is moving.
+// then filled in. A button takes it apart, dragging turns it, and you can zoom and move around freely. With data-set="a,b,c"
+// and .mv-tabs, one viewer switches between several models. Nothing is drawn unless something is moving.
 import * as THREE from './vendor/three.module.min.js';
 
-const VERSION = '3';                                   // bump when a .bin/.json changes, so browsers never mix old and new files
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-
-// yaw/el: resting view in radians. labels: part = name in the model file, at = nudge of the dot from the part's centre,
-// yaw/el/fit = close-up view (fit = how much of the frame the part fills), clear = how far everything above it lifts out of the way.
-const MODELS = {
-  fire: {
-    yaw: -0.62, el: 0.36,
-    labels: [
-      { part: 'stepper28', name: 'Ladder stepper', text: 'A 28BYJ-48 motor. Its flat-sided shaft slots into the ladder and raises it.', yaw: 2.5, el: 0.3, fit: 0.62 },
-      { part: 'truck_body', at: [0.5, 0.1, 0.7], name: 'Printed body', text: 'Modeled in OnShape and 3D printed. It is the chassis that holds everything else.', yaw: -0.5, el: 0.3, fit: 0.8 },
-      { part: 'esp32', name: 'ESP32', text: 'Takes input from a PS5 controller over Bluetooth. I wrote the code in Arduino IDE.', yaw: -0.5, el: 0.8, fit: 0.6, clear: 3.2 },
-      { part: 'pcb', at: [0.62, 0, 0.1], name: 'Control board', text: 'My KiCad board for power, motors, lights and sound. Hand soldered, down to the 0402 parts.', yaw: -0.35, el: 0.95, fit: 0.86, clear: 3.2 },
-      { part: 'tt_rear_1', name: 'Gear motors', text: 'Two geared DC motors, one for each rear wheel.', yaw: -0.5, el: 0.35, fit: 0.6 },
-    ],
-  },
-  arm: { yaw: 0.6, el: 0.22, labels: [] },
-  manu: { yaw: 0.5, el: 0.5, labels: [] },
-};
+const VERSION = '4';                                   // bump when a .bin/.json/texture changes, so browsers never mix old and new files
+const reduced = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(pointer: coarse)');
+const MODELS = { fire: { yaw: -0.62, el: 0.36 }, arm: { yaw: 0.6, el: 0.22 }, manu: { yaw: 0.5, el: 0.5 } };   // resting view, radians
+const MAX_ZOOM = 10;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -75,7 +60,7 @@ async function loadModel(id, clip, onTexture) {
   const green = new THREE.MeshStandardMaterial({ ...base, color: 0x0d3821, roughness: 0.6 });
   // Depth only: while the model is just lines, this hides the edges that are behind something.
   const depth = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  const edge = new THREE.LineBasicMaterial({ color: 0x3a3a3a });
+  const edge = new THREE.LineBasicMaterial({ color: 0x3a3a3a, transparent: true });
   const loader = new THREE.TextureLoader();
   const rig = new THREE.Group(), parts = [], ghosts = [];
   const ghost = (grp, g) => { const m = new THREE.Mesh(g, depth); m.renderOrder = -1; grp.add(m); ghosts.push(m); };
@@ -85,10 +70,10 @@ async function loadModel(id, clip, onTexture) {
     if (p.bd) {                                        // flat PCB: box + textured faces
       const b = p.bd, w = b.x1 - b.x0, dd = b.z1 - b.z0, t = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
       const g = new THREE.BoxGeometry(w, t * 0.98, dd); g.translate(cx, (b.y0 + b.y1) / 2, cz);
-      grp.add(new THREE.Mesh(g, green), new THREE.LineSegments(new THREE.EdgesGeometry(g), edge)); ghost(grp, g);
+      grp.add(new THREE.Mesh(g, b.col ? Object.assign(green.clone(), { color: new THREE.Color(b.col) }) : green), new THREE.LineSegments(new THREE.EdgesGeometry(g), edge)); ghost(grp, g);
       for (const [file, s] of [[b.tex, 1], [b.bot, -1]]) {
         const pg = new THREE.PlaneGeometry(w, dd); pg.rotateX(-Math.PI / 2 * s);
-        const tex = loader.load(`${file}?v=${VERSION}`, onTexture); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+        const tex = loader.load(`${file}?v=${VERSION}`, onTexture); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
         const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, clippingPlanes: [clip] });
         const pl = new THREE.Mesh(pg, mt); pl.position.set(cx, s > 0 ? b.y1 + 0.002 : b.y0 - 0.002, cz);
         if (s < 0) { pl.scale.x = -1; mt.side = THREE.DoubleSide; }
@@ -166,7 +151,6 @@ const FOV = 28, TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
 // ---------- one viewer ----------
 export async function mount(el) {
-  const id = el.dataset.model, def = MODELS[id];
   const stage = el.querySelector('.mv-stage'), btn = el.querySelector('.mv-toggle'), btnText = btn.querySelector('.t-text-swap'), note = el.querySelector('.mv-note');
   const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // throws without WebGL: the caller shows a still
@@ -175,152 +159,158 @@ export async function mount(el) {
   scene.add(new THREE.HemisphereLight(0xe6ebff, 0x2a2a30, 1.25));
   for (const [c, i, ...p] of [[0xfff4ea, 2.7, 5, 8, 6], [0xcfdcff, 2.2, -6, 3, -6], [0xb4c4ff, 0.9, -5, 2, 5]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(...p); scene.add(l); }
 
-  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), -1e3);
-  let raf = 0;
-  const M = await loadModel(id, clip, () => invalidate());
+  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), -1e3), cache = {};
+  const fetchModel = id => cache[id] || (cache[id] = loadModel(id, clip, () => invalidate()).catch(e => { delete cache[id]; throw e; }));
+  let raf = 0, id = el.dataset.model, def = MODELS[id], M = await fetchModel(id);
   spin.add(M.rig);
 
-  // state
-  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = def.yaw, tilt = 0, tiltGoal = 0;
-  let focus = null, fb = 0, fbGoal = 0, fYaw = 0, fYawGoal = 0, intro = -1, last = 0, W = 1, H = 1;
-  const look = new THREE.Vector3(), v = new THREE.Vector3(), c = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  // p: 0 together, 1 apart. vis: 0 gone, about 0.3 lines only, 1 finished. s = 1 / zoom, ox/oy = what the view is centred on (px).
+  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = yaw, tilt = 0, tiltGoal = 0, vis = 0.3, next = null, dir = 1, first = true, last = 0, W = 1, H = 1;
+  let s = 1, sGoal = 1, ox = 0, oy = 0, oxGoal = 0, oyGoal = 0, pivot = null;
+  const look = new THREE.Vector3(), v = new THREE.Vector3(), ray = new THREE.Raycaster();
 
-  // ----- labels -----
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'mv-lines'); svg.setAttribute('aria-hidden', 'true');
-  const list = document.createElement('div'); list.className = 'mv-labels'; list.hidden = true;
-  const labels = def.labels.map((d, i) => {
-    const part = M.parts.find(q => q.name === d.part); if (!part) return null;
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'mv-label'; b.textContent = d.name; b.style.setProperty('--i', i);
-    const line = document.createElementNS(svg.namespaceURI, 'polyline'), dot = document.createElementNS(svg.namespaceURI, 'circle');
-    line.setAttribute('pathLength', '1'); dot.setAttribute('r', '4'); [line, dot].forEach(n => n.style.setProperty('--i', i)); svg.append(line, dot);
-    b.addEventListener('click', () => focusOn(L)); list.append(b);
-    const L = { d, part, at: new THREE.Vector3(...(d.at || [0, 0, 0])), b, line, dot, x: 0, y: 0, left: false, w: 0, h: 0 };
-    return L;
-  }).filter(Boolean);
-  stage.append(canvas); if (labels.length) stage.append(svg, list);
+  stage.append(canvas);
+  const tools = document.createElement('div'); tools.className = 'mv-tools';
+  const icon = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="${d}"/></svg>`;
+  const tool = (label, d, fn) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', label); b.title = label; b.innerHTML = icon(d); b.addEventListener('click', fn); tools.append(b); return b; };
+  const resetBtn = tool('Reset the view', 'M4 4v6h6M4.6 15a8 8 0 1 0 1-8.2L4 10', () => reset(true));
+  tool('Zoom out', 'M5 12h14', () => zoomBy(1 / 1.6)); tool('Zoom in', 'M12 5v14M5 12h14', () => zoomBy(1.6));
+  stage.append(tools); resetBtn.hidden = true;
 
-  const worldOf = (q, out) => {                        // where a part's centre is right now
-    out.copy(q.m).add(q.grp.position).add(M.rig.position); return out.applyAxisAngle(UP, spin.rotation.y);
-  };
-  function anchor(L) {
-    worldOf(L.part, v); v.add(c.copy(L.at).applyAxisAngle(UP, spin.rotation.y)).project(cam);
-    L.x = (v.x * 0.5 + 0.5) * W; L.y = (0.5 - v.y * 0.5) * H;
+  // ----- view: zoom and move -----
+  function bound() {                                   // never lose the model: the view centre stays inside the frame, plus a margin
+    const mx = W * (0.5 * (1 - sGoal) + 0.3), my = H * (0.5 * (1 - sGoal) + 0.3);
+    oxGoal = Math.min(mx, Math.max(-mx, oxGoal)); oyGoal = Math.min(my, Math.max(-my, oyGoal));
+    const moved = sGoal < 0.99 || Math.abs(oxGoal) + Math.abs(oyGoal) > 2; resetBtn.hidden = !moved && Math.abs(tiltGoal) < 0.01;
+    stage.classList.toggle('zoomed', sGoal < 0.99);
   }
-  const narrow = () => labels.length > 0 && W < 520;   // phones: model moves left, all labels go in one column on the right
-  function assignSides() {                             // otherwise the leftmost dots get the left column
-    labels.forEach(anchor);
-    const s = [...labels].sort((a, b) => a.x - b.x), n = narrow() ? 0 : Math.floor(s.length / 2);
-    s.forEach((L, i) => { L.left = i < n; L.w = L.b.offsetWidth; L.h = L.b.offsetHeight; });
+  function zoomBy(f, x = 0, y = 0) {                   // x, y: the spot that stays put, in px from the stage centre
+    const s2 = Math.min(1, Math.max(1 / MAX_ZOOM, sGoal / f)); oxGoal += x * (sGoal - s2); oyGoal += y * (sGoal - s2); sGoal = s2;
+    if (s2 === 1) { oxGoal = oyGoal = 0; pivot = null; } bound(); invalidate();
   }
-  function placeLabels() {
-    labels.forEach(anchor);
-    for (const left of [true, false]) {
-      const col = labels.filter(L => L.left === left).sort((a, b) => a.y - b.y); if (!col.length) continue;
-      const gap = 10; let y = 0;
-      col.forEach(L => { L.ty = Math.max(y, L.y - L.h / 2); y = L.ty + L.h + gap; });
-      let max = H; [...col].reverse().forEach(L => { L.ty = Math.min(L.ty, max - L.h); max = L.ty - gap; });
-      col.forEach(L => {
-        const x = left ? 0 : W - L.w, ex = left ? L.w : W - L.w, my = L.ty + L.h / 2, k = left ? 14 : -14;
-        L.b.style.transform = `translate(${x.toFixed(1)}px, ${L.ty.toFixed(1)}px)`;
-        L.line.setAttribute('points', `${ex.toFixed(1)},${my.toFixed(1)} ${(ex + k).toFixed(1)},${my.toFixed(1)} ${L.x.toFixed(1)},${L.y.toFixed(1)}`);
-        L.dot.setAttribute('cx', L.x.toFixed(1)); L.dot.setAttribute('cy', L.y.toFixed(1));
-      });
-    }
+  function pan(dx, dy) { oxGoal -= dx * sGoal; oyGoal -= dy * sGoal; bound(); ox = oxGoal; oy = oyGoal; invalidate(); }
+  function reset(turnToo) { sGoal = 1; oxGoal = oyGoal = 0; pivot = null; if (turnToo) { tiltGoal = 0; yawGoal = def.yaw + Math.round((yaw - def.yaw) / (2 * Math.PI)) * 2 * Math.PI; } bound(); invalidate(); }
+  const fromCentre = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - W / 2, e.clientY - r.top - H / 2]; };
+  function grab() {                                    // zoomed in, the model turns around whatever is in the middle of the view
+    if (sGoal > 0.9) { pivot = null; return; }
+    ray.setFromCamera({ x: 0, y: 0 }, cam); const hit = ray.intersectObject(M.rig, true).find(h => h.object.isMesh && h.object.visible);
+    if (hit) pivot = spin.worldToLocal(hit.point.clone()); else if (!pivot) pivot = null;
   }
-  let labelsOn = false;
-  function showLabels(on) {
-    if (!labels.length || on === labelsOn) return; labelsOn = on;
-    if (on) { list.hidden = false; assignSides(); placeLabels(); void list.offsetWidth; }
-    stage.classList.toggle('labelled', on);
-    if (!on) list.hidden = true;
-  }
+  const spot = () => { v.copy(pivot).applyMatrix4(spin.matrixWorld).project(cam); return [v.x * W * s / 2, -v.y * H * s / 2]; };
 
   // ----- actions -----
-  function say(text, name) {
-    note.replaceChildren(); if (name) { const b = document.createElement('b'); b.textContent = name + '. '; note.append(b); } note.append(text);
+  const hint = () => !pGoal ? 'Drag to turn it.' : touch.matches ? 'Drag to turn, pinch to zoom, two fingers to move.' : 'Drag to turn, scroll to zoom, right-drag to move.';
+  function sync() { swapText(btnText, pGoal ? 'Put it together' : 'Take it apart'); swapText(note, hint()); }
+  btn.addEventListener('click', () => { if (next) return; pGoal = pGoal ? 0 : 1; reset(false); sync(); invalidate(); });
+  const turn = (a, b = 0) => { yawGoal += a; tiltGoal = Math.min(1.5 - def.el, Math.max(-0.45 - def.el, tiltGoal + b)); bound(); invalidate(); };
+
+  // Tabs: the model on screen un-draws itself while its parts come together, and the next one draws itself in.
+  const tabs = [...el.querySelectorAll('.mv-tabs button')], link = el.querySelector('.mv-link');
+  function mark(t) {
+    tabs.forEach(b => b.setAttribute('aria-pressed', String(b === t)));
+    const bar = t.parentElement; bar.style.setProperty('--x', t.offsetLeft + 'px'); bar.style.setProperty('--y', t.offsetTop + 'px'); bar.style.setProperty('--w', t.offsetWidth + 'px'); bar.style.setProperty('--h', t.offsetHeight + 'px');
   }
-  function sync() {
-    swapText(btnText, focus ? 'Back' : pGoal ? 'Put it together' : 'Take it apart');
-    if (focus) say(focus.d.text, focus.d.name);
-    else say(pGoal && labels.length ? 'Pick a label for a closer look.' : 'Drag to turn it.');
+  function show(t) {
+    const to = t.dataset.model, now = next || id; if (to === now) return;
+    const order = tabs.map(b => b.dataset.model); dir = order.indexOf(to) > order.indexOf(now) ? 1 : -1;
+    mark(t); stage.setAttribute('aria-label', t.dataset.label); if (link) { link.href = t.dataset.href; swapText(link.querySelector('.t-text-swap'), t.dataset.link); }
+    next = to === id ? null : to; first = false; pGoal = 0; reset(false); sync(); invalidate();
+    if (next) fetchModel(next).then(() => invalidate(), () => { if (next === to) { next = null; mark(tabs.find(b => b.dataset.model === id)); note.textContent = 'That model did not load. Check your connection and try again.'; invalidate(); } });
   }
-  function focusOn(L) { focus = L; fbGoal = 1; fYaw = yaw; fYawGoal = yaw + Math.atan2(Math.sin(L.d.yaw - yaw), Math.cos(L.d.yaw - yaw)); tiltGoal = 0; sync(); btn.focus({ preventScroll: true }); invalidate(); }
-  let returning = null;
-  function unfocus() { returning = focus; fbGoal = 0; focus = null; sync(); invalidate(); }
-  btn.addEventListener('click', () => {
-    if (focus) return unfocus();
-    pGoal = pGoal ? 0 : 1; sync(); invalidate();
-  });
-  el.addEventListener('keydown', e => { if (e.key === 'Escape' && focus) { unfocus(); btn.focus({ preventScroll: true }); } });
-  const turn = a => { if (focus) fYawGoal += a; else yawGoal += a; invalidate(); };
+  tabs.forEach(t => { t.disabled = false; t.addEventListener('click', () => show(t)); t.addEventListener('pointerenter', () => fetchModel(t.dataset.model).catch(() => {}), { once: true }); });
+  function swapModel() {
+    const ready = cache[next]; if (!ready) return; const want = next;
+    ready.then(N => { if (next !== want || vis > 0) return; spin.remove(M.rig); M = N; id = want; def = MODELS[id]; spin.add(M.rig); next = null; p = pGoal; tilt = tiltGoal = 0; yawGoal = def.yaw; yaw = def.yaw + dir * 0.7; pivot = null; last = 0; invalidate(); });
+  }
+
+  // ----- input -----
   stage.addEventListener('keydown', e => {
-    if (e.target !== stage || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
-    e.preventDefault(); turn(e.key === 'ArrowLeft' ? -0.35 : 0.35);
+    if (e.target !== stage || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key, a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if (a && e.shiftKey) pan(-a[0] * 60, -a[1] * 60); else if (a && a[0]) turn(a[0] * 0.35);
+    else if (k === '+' || k === '=') zoomBy(1.6); else if (k === '-') zoomBy(1 / 1.6); else if (k === '0') reset(true); else return;
+    e.preventDefault();
   });
-  let drag = null;                                     // sideways drag turns it; on touch, vertical swipes stay with the page (touch-action)
-  stage.addEventListener('pointerdown', e => { if (e.button || e.target.closest('.mv-label')) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; stage.setPointerCapture(e.pointerId); stage.classList.add('dragging'); });
+  const fingers = new Map(); let mode = null, pinch = null, engaged = false;
+  const two = () => { const [a, b] = [...fingers.values()], r = stage.getBoundingClientRect(); return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left - W / 2, y: (a.y + b.y) / 2 - r.top - H / 2 }; };
+  stage.addEventListener('pointerdown', e => {
+    if (e.target.closest('.mv-tools')) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); engaged = true; stage.classList.add('dragging');
+    if (fingers.size === 2) { mode = 'pinch'; pinch = two(); } else if (fingers.size === 1) { mode = e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : 'turn'; if (e.button === 1) e.preventDefault(); if (mode === 'turn') grab(); }
+  });
   stage.addEventListener('pointermove', e => {
-    if (!drag || e.pointerId !== drag.id) return;
-    turn((e.clientX - drag.x) / Math.max(240, W) * 4); if (e.pointerType === 'mouse') tiltGoal = Math.min(0.5, Math.max(-0.3, tiltGoal + (e.clientY - drag.y) / H * 1.6));
-    drag.x = e.clientX; drag.y = e.clientY;
+    const f = fingers.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+    if (mode === 'pinch' && fingers.size >= 2) { const q = two(); zoomBy(q.d / Math.max(1, pinch.d), q.x, q.y); if (sGoal < 0.99) pan(q.x - pinch.x, q.y - pinch.y); s = sGoal; ox = oxGoal; oy = oyGoal; pinch = q; }
+    else if (mode === 'pan') pan(dx, dy);
+    else if (mode === 'turn') { const k = 4 * Math.max(0.25, sGoal); turn(dx / Math.max(240, W) * k, e.pointerType === 'mouse' || sGoal < 0.99 ? dy / H * k * 0.5 : 0); }
   });
-  const drop = () => { if (!drag) return; drag = null; stage.classList.remove('dragging'); if (labelsOn) { assignSides(); invalidate(); } };
-  stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop);
+  const drop = e => { if (!fingers.delete(e.pointerId)) return; if (!fingers.size) { mode = null; stage.classList.remove('dragging'); } else if (mode === 'pinch') { mode = 'turn'; grab(); } };
+  stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop); stage.addEventListener('lostpointercapture', drop);
+  stage.addEventListener('contextmenu', e => e.preventDefault());
+  stage.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });   // two fingers: ours, one finger up/down: the page's
+  stage.addEventListener('dblclick', e => { if (!e.target.closest('.mv-tools')) zoomBy(2.2, ...fromCentre(e)); });
+  // The wheel zooms once the model is apart or has been clicked. It never traps the page: scrolling down with nothing left to
+  // zoom out of scrolls on, and a page scroll that happens to pass over the model is left alone.
+  let pageMoved = -1e9, wheeled = -1e9; addEventListener('scroll', () => { pageMoved = performance.now(); }, { passive: true });
+  stage.addEventListener('pointerleave', () => { if (!fingers.size) engaged = false; });
+  stage.addEventListener('wheel', e => {
+    const now = performance.now(), mine = now - wheeled < 300;
+    if (!e.ctrlKey) { if (!(pGoal || engaged || sGoal < 0.99) || (!mine && now - pageMoved < 250)) return; if (e.deltaY > 0 && sGoal > 0.999) return; }
+    e.preventDefault(); wheeled = now; const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1); zoomBy(Math.exp(-Math.max(-240, Math.min(240, d)) * 0.0022), ...fromCentre(e));
+  }, { passive: false });
 
   // ----- drawing -----
-  const dist = (h, r, fv, fh) => Math.max(h / (2 * TAN * fv), r / (TAN * cam.aspect * fh));
-  const endY = q => q.m.y + (q.way ? q.way[q.way.length - 1][2] : q.d.y);
-  function draw() {
-    const open = focus || returning, gap = open && open.d.clear ? ease(fb) * open.d.clear : 0, above = gap ? endY(open.part) + 0.05 : Infinity;
-    const lift = (q, pos) => { if (endY(q) > above) pos.y += gap; return pos; };
+  const dist = (h, r, fv, fh) => Math.max(h / (2 * TAN * fv), r / (TAN * (W / H) * fh));
+  function place() {
     M.parts.forEach(q => {
       const pos = q.grp.position;
-      if (q.pi < 0) return lift(q, offsetOf(q, progress(q, p), pos));
+      if (q.pi < 0) return offsetOf(q, progress(q, p), pos);
       const par = M.parts[q.pi];                       // small parts ride on their parent and pop off it
-      lift(par, offsetOf(par, progress(par, p), pos)).addScaledVector(q.x, ease(clamp01((p - (q.o >= 0 ? q.o : 0.02)) / 0.4)));
+      offsetOf(par, progress(par, p), pos).addScaledVector(q.x, ease(clamp01((p - (q.o >= 0 ? q.o : 0.02)) / 0.4)));
     });
-    const [a, b] = M.fit, e = ease(clamp01(p * 1.15)), f = ease(fb), L = focus || returning;
-    M.rig.position.set(-lerp(a.c.x, b.c.x, e), 0, -lerp(a.c.z, b.c.z, e));
-    const ya = f && L ? lerp(yaw, fYaw, f) : yaw; spin.rotation.y = ya;
+    const [a, b] = M.fit, e = ease(clamp01(p * 1.15)), el = def.el + tilt;
+    M.rig.position.set(-lerp(a.c.x, b.c.x, e), 0, -lerp(a.c.z, b.c.z, e)); spin.rotation.y = yaw; spin.updateMatrixWorld(true);
     look.set(0, lerp(a.c.y, b.c.y, e), 0);
-    let R = lerp(dist(a.h, a.r, 0.8, 0.94), dist(b.h * Math.cos(def.el) + 2 * b.r * Math.sin(def.el), b.r, 0.95, 1.1), e), el = def.el + tilt;
-    if (f && L) {
-      worldOf(L.part, v); const r = L.part.lo.distanceTo(L.part.hi) / 2;
-      look.lerp(v, f); R = lerp(R, r / (TAN * L.d.fit), f); el = lerp(el, L.d.el + tilt, f);
-    }
-    cam.position.set(0, look.y + R * Math.sin(el), look.z + R * Math.cos(el)); cam.position.x = look.x;
-    const side = narrow() ? 0.15 * e * (1 - f) * 2 * TAN * R * cam.aspect : 0; look.x += side; cam.position.x += side; cam.lookAt(look); cam.updateMatrixWorld();
+    const R = lerp(dist(a.h, a.r, 0.8, 0.94), dist(b.h * Math.cos(def.el) + 2 * b.r * Math.sin(def.el), b.r, 0.95, 1.1), e);
+    cam.position.set(0, look.y + R * Math.sin(el), R * Math.cos(el)); cam.lookAt(look); cam.updateMatrixWorld();
+  }
+  const slide = () => first ? 0 : (1 - ease(clamp01(vis / 0.45))) * W * 0.1 * (next ? dir : -dir);
+  function render() {
+    cam.setViewOffset(W, H, W / 2 + ox + slide() - W * s / 2, H / 2 + oy - H * s / 2, W * s, H * s);
+    M.edge.opacity = first ? 1 : clamp01(vis / 0.25);
     renderer.render(scene, cam);
-    if (labelsOn) placeLabels();
   }
   const LIGHT = new THREE.Color(0xd4d4d4), DARK = new THREE.Color(0x3a3a3a);
-  function setIntro(t) {                               // 0 = lines only, 1 = finished
-    clip.constant = t >= 1 ? 1e3 : lerp(M.bottom - 0.02, M.top + 0.05, t);
+  function setFill(t) {                                // 0 = lines only, 1 = finished
+    const top = M.top + p * (M.fit[1].c.y + M.fit[1].h);
+    clip.constant = t >= 1 ? 1e3 : lerp(M.bottom - 0.02, top + 0.05, t);
     M.edge.color.lerpColors(LIGHT, DARK, clamp01((t - 0.55) / 0.45)); M.ghosts.forEach(g => { g.visible = t < 1; });
   }
+  const fill = () => easeOut(clamp01((vis - 0.3) / 0.7));
   const toward = (x, goal, step) => x < goal ? Math.min(goal, x + step) : Math.max(goal, x - step);
   function frame(now) {
-    raf = 0; const dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60, snap = reduced.matches; last = now;
-    if (intro >= 0 && intro < 1) { intro = snap ? 1 : Math.min(1, intro + dt / 0.9); setIntro(easeOut(intro)); if (intro === 1) setIntro(1); }
-    p = snap ? pGoal : toward(p, pGoal, dt / 1.5); fb = snap ? fbGoal : toward(fb, fbGoal, dt / 0.7);
-    const k = snap ? 1 : 1 - Math.exp(-dt * 12);
-    yaw += (yawGoal - yaw) * k; tilt += (tiltGoal - tilt) * k; fYaw += (fYawGoal - fYaw) * k;
-    if (!fb && !focus) returning = null;
-    draw(); showLabels(pGoal === 1 && p > 0.97 && !focus && fb < 0.02);
-    const busy = p !== pGoal || fb !== fbGoal || (intro >= 0 && intro < 1) || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(fYawGoal - fYaw) > 0.0005;
+    raf = 0; const dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60, snap = reduced.matches, k = snap ? 1 : 1 - Math.exp(-dt * 12); last = now;
+    vis = snap ? (next ? 0 : 1) : toward(vis, next ? 0 : 1, dt / (next ? 0.45 : 1.25));
+    p = snap ? pGoal : toward(p, pGoal, dt / (next ? 0.4 : 1.5));
+    const was = pivot && s < 0.99 && p === pGoal ? spot() : null;
+    yaw += (yawGoal - yaw) * k; tilt += (tiltGoal - tilt) * k; place();
+    if (was) { const is = spot(), dx = is[0] - was[0], dy = is[1] - was[1]; ox += dx; oy += dy; oxGoal += dx; oyGoal += dy; }
+    s += (sGoal - s) * k; ox += (oxGoal - ox) * k; oy += (oyGoal - oy) * k;
+    setFill(vis >= 1 ? 1 : fill()); render();
+    if (next && vis === 0) swapModel();
+    const busy = p !== pGoal || (next ? vis > 0 : vis < 1) || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(sGoal - s) > 0.0004 || Math.abs(oxGoal - ox) + Math.abs(oyGoal - oy) > 0.05;
     if (busy) invalidate(); else last = 0;
   }
   function invalidate() { if (!raf && W > 1) raf = requestAnimationFrame(frame); }
   function size() {
     const r = stage.getBoundingClientRect(); if (r.width < 2) return;
     W = r.width; H = r.height; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
-    cam.aspect = W / H; cam.updateProjectionMatrix(); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); if (labelsOn) assignSides(); draw(); invalidate();
+    cam.aspect = W / H; if (tabs.length) mark(tabs.find(b => b.getAttribute('aria-pressed') === 'true')); place(); render(); invalidate();
   }
-  canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); showLabels(false); el.classList.remove('live'); el.classList.add('is-still'); });
+  canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); el.classList.remove('live'); el.classList.add('is-still'); });
 
-  setIntro(0); new ResizeObserver(size).observe(stage); size();
+  setFill(0); new ResizeObserver(size).observe(stage); size();
   el.classList.add('live'); sync();                    // the canvas takes over from the line drawing in the same pose
-  intro = 0; invalidate();
+  if (tabs.length) (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => setTimeout(() => tabs.forEach(t => fetchModel(t.dataset.model).catch(() => {})), 1500));
   // Used only by tools/ to export the line drawings and stills: el.mvSnap(0) = lines, el.mvSnap(1) = finished.
-  el.mvSnap = t => { intro = 1; setIntro(t); draw(); return canvas.toDataURL('image/png'); };
+  el.mvSnap = t => { cancelAnimationFrame(raf); raf = 0; vis = 1; yaw = def.yaw; place(); setFill(t); render(); return canvas.toDataURL('image/png'); };
 }

@@ -59,6 +59,27 @@ function rimmed(mat) {
   return mat;
 }
 const matSolid = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, flatShading: true }));
+// wood: procedural plywood grain (bands along the length, warped by noise) on top of the tan vertex colour
+const matWood = rimmed(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, flatShading: true }));
+{ const rim = matWood.onBeforeCompile;
+  matWood.onBeforeCompile = sh => {
+    rim(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+varying vec3 vWp;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vWp = position;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWp;
+      float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float vn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vWp * vec3(2.2, 60.0, 2.2);
+        float n = vn(q) * 0.65 + vn(q * vec3(2.3, 2.1, 2.3) + 7.0) * 0.35;
+        float ring = 0.5 + 0.5 * sin(vWp.y * 150.0 + n * 7.0 + (vWp.x + vWp.z) * 3.0);
+        float pores = vn(vWp * vec3(40.0, 260.0, 40.0));
+        diffuseColor.rgb *= 0.74 + 0.26 * ring - 0.10 * pores + 0.06; }`);
+  }; }
 const matGlass = new THREE.MeshStandardMaterial({ color: 0xaab8c8, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false, flatShading: true });
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x3a3a3a });
 const edgeGlass = new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: true, opacity: 0.55 });
@@ -87,7 +108,7 @@ axis.computeLineDistances();
 const dustN = 220, dustPos = new Float32Array(dustN * 3), dustSeed = [];
 for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-dustMat = new THREE.PointsMaterial({ color: 0xd0d8e8, size: 0.11, transparent: true, opacity: 0.8, depthWrite: false, fog: false }); scene.add(new THREE.Points(dustGeo, dustMat));
+dustMat = new THREE.PointsMaterial({ color: 0xd0d8e8, size: 0.11, transparent: true, opacity: 0.8, depthWrite: false, fog: false }); const dustPts = new THREE.Points(dustGeo, dustMat); scene.add(dustPts);
 
 // ---------- models ----------
 const models = DEFS.map(d => ({ def: d, ready: false }));
@@ -125,7 +146,7 @@ async function loadModel(M) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, p.io, p.nt * 3), 1));
-      grp.add(new THREE.Mesh(g, part.glass ? matGlass : matSolid));
+      grp.add(new THREE.Mesh(g, part.glass ? matGlass : (p.w ? matWood : matSolid)));
       if (part.big || part.glass) grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 32), part.glass ? edgeGlass : edgeMat));
       lo = [p.c[0] - p.h[0], p.c[1] - p.h[1], p.c[2] - p.h[2]]; hi = [p.c[0] + p.h[0], p.c[1] + p.h[1], p.c[2] + p.h[2]];
     }
@@ -262,6 +283,8 @@ function frame(now) {
   dustGeo.attributes.position.needsUpdate = true;
   const reveal = still ? 1 : ease(clamp01((Ss - 0.08) / 0.4));          // nothing visible on first load; the designs fade in as you scroll
   canvas.style.opacity = reveal.toFixed(3); if (uni) uni.style.opacity = reveal.toFixed(3);
+  dustPts.position.set(-sx * 5, sy * 3 + Ss * 0.9, 0);                      // dust sits behind the models: it moves less / differently, giving depth
+  if (uni) uni.style.transform = `translate(${(-sx * 36).toFixed(1)}px, ${(-sy * 22).toFixed(1)}px) scale(1.08)`;
   renderer.setScissorTest(true); renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.clear();
   models.forEach((M, k) => {
     stages[k].stage.visible = false; if (M.spin) M.spin.visible = false;
@@ -279,7 +302,7 @@ function frame(now) {
     const R0 = distFor(f.y0[1] - f.y0[0], f.r0, sm ? 0.62 : 0.5, 0.8, asp), R1 = distFor(f.y1[1] - f.y1[0], f.r1, sm ? 0.8 : 0.72, 0.9, asp);
     const R = lerp(R0, R1, ce);
     look.set(0, lerp((f.y0[0] + f.y0[1]) / 2, (f.y1[0] + f.y1[1]) / 2, ce), 0);
-    const el = lerp(DEFS[k].el, DEFS[k].el + 0.12, ce) + sy * 0.1, az = sx * 0.25;
+    const el = lerp(DEFS[k].el, DEFS[k].el + 0.12, ce) + sy * 0.3, az = sx * 0.7 + Math.sin(Ss * 1.3 + k) * 0.06;   // mouse / scroll parallax
     scene.fog.near = R + 4; scene.fog.far = R + 26;
     cm.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
     cm.lookAt(look);

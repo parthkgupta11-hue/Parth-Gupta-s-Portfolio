@@ -18,6 +18,7 @@ const DEFS = [
   { id: 'arm', file: 'arm', name: 'Robotic arm', el: 0.2, hold: 0.45, glow: [232, 32, 26] },
   { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3, glow: [226, 150, 40] },
   { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3, glow: [40, 130, 255] },
+  { id: 'head', file: 'head', name: 'Humanoid head', el: 0.12, hold: 0.3, glow: [32, 205, 190] },
 ];
 // Turntable: each model rolls in from the left fully assembled, settles centred, holds, explodes and reassembles,
 // then rolls off to the right. The next one only starts rolling in once the previous one is fully off screen.

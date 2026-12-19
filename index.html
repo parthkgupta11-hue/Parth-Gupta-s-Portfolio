@@ -107,11 +107,39 @@ html { -webkit-tap-highlight-color: transparent; }
 .frame { display: block; text-decoration: none; border: var(--bw) solid var(--line); background: var(--surface); box-shadow: 12px 12px 0 var(--shade); }
 .frame img { width: 100%; aspect-ratio: 5 / 4; object-fit: cover; object-position: 50% 40%; border-bottom: var(--bw) solid var(--line-in); }
 /* Hero: the arm is a fixed background layer behind the page copy. */
-.arm-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 60% at 70% 58%, rgba(var(--glow, 232, 32, 26), 0.3), transparent 70%); }
-.arm-wipe { position: absolute; inset: 0; --cx: 70%; --cy: 58%; background: radial-gradient(ellipse 46% 60% at var(--cx) var(--cy), rgba(var(--glow2, 232, 32, 26), 0.3), transparent 70%); -webkit-mask-image: conic-gradient(from 0deg at var(--cx) var(--cy), #000 0deg, #000 var(--a, 361deg), transparent var(--a, 361deg)); mask-image: conic-gradient(from 0deg at var(--cx) var(--cy), #000 0deg, #000 var(--a, 361deg), transparent var(--a, 361deg)); }
+.arm-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse 46% 60% at 50% 56%, rgba(var(--glow, 232, 32, 26), 0.3), transparent 70%); }
+.arm-wipe { position: absolute; inset: 0; --cx: 50%; --cy: 56%; background: radial-gradient(ellipse 46% 60% at var(--cx) var(--cy), rgba(var(--glow2, 232, 32, 26), 0.3), transparent 70%); -webkit-mask-image: conic-gradient(from 0deg at var(--cx) var(--cy), #000 0deg, #000 var(--a, 361deg), transparent var(--a, 361deg)); mask-image: conic-gradient(from 0deg at var(--cx) var(--cy), #000 0deg, #000 var(--a, 361deg), transparent var(--a, 361deg)); }
+/* Themed backdrops, one per model, crossfaded by arm.js (cheap: static gradients, compositor-only motion). */
+.bgx { position: absolute; inset: 0; overflow: hidden; opacity: 0; visibility: hidden; }
+.bgx-arm { background:
+  radial-gradient(ellipse 60% 70% at 50% 54%, rgba(40, 150, 220, 0.16), transparent 72%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cg fill='none' stroke='%2360c8ff' stroke-opacity='.55' stroke-width='1'%3E%3Cpath d='M180 164v32M164 180h32'/%3E%3Ccircle cx='180' cy='180' r='9'/%3E%3Cpath d='M20 330h320M20 322v16M340 322v16M30 326l-10 4 10 4M330 326l10 4-10 4' stroke='%23ff5a4d' stroke-opacity='.6'/%3E%3Cpath d='M334 20v320M326 20h16M326 340h16' stroke='%23ff5a4d' stroke-opacity='.45'/%3E%3C/g%3E%3Ctext x='180' y='322' fill='%23ff5a4d' fill-opacity='.7' font-family='monospace' font-size='10' text-anchor='middle'%3E360%3C/text%3E%3C/svg%3E") 0 0 / 360px 360px,
+  linear-gradient(rgba(70, 170, 230, 0.2) 1px, transparent 1px) 0 0 / 120px 120px,
+  linear-gradient(90deg, rgba(70, 170, 230, 0.2) 1px, transparent 1px) 0 0 / 120px 120px,
+  linear-gradient(rgba(70, 170, 230, 0.09) 1px, transparent 1px) 0 0 / 24px 24px,
+  linear-gradient(90deg, rgba(70, 170, 230, 0.09) 1px, transparent 1px) 0 0 / 24px 24px,
+  #07121c;
+  -webkit-mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, #000 40%, transparent 100%); mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, #000 40%, transparent 100%); }
+.bgx-manu { background: radial-gradient(ellipse 70% 60% at 50% 55%, rgba(255, 170, 60, 0.18), transparent 75%), #120b05; perspective: 900px; }
+.bgx-manu i { position: absolute; left: -40%; right: -40%; top: 38%; bottom: -60%; transform: rotateX(58deg); transform-origin: 50% 0; background:
+  linear-gradient(rgba(20, 10, 0, 0.5) 2px, transparent 2px) 0 0 / 96px 96px, linear-gradient(90deg, rgba(20, 10, 0, 0.5) 2px, transparent 2px) 0 0 / 96px 96px,
+  repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 9px, rgba(255, 190, 90, 0.07) 9px 11px, transparent 11px 23px),
+  repeating-linear-gradient(90deg, #6b4220 0 140px, #7a4c25 140px 290px, #5e3a1b 290px 430px);
+  -webkit-mask-image: linear-gradient(0deg, #000 30%, transparent 96%); mask-image: linear-gradient(0deg, #000 30%, transparent 96%); opacity: 0.8; }
+.bgx-fire { background: linear-gradient(#03050c, #070b1a 55%, #04060e); perspective: 700px; }
+.bgx-fire .road { position: absolute; left: -30%; right: -30%; top: 44%; bottom: -70%; transform: rotateX(70deg); transform-origin: 50% 0; background: linear-gradient(90deg, transparent 0 calc(50% - 3px), #0a0e1c calc(50% - 3px) calc(50% + 3px), transparent calc(50% + 3px)), #0d1220; overflow: hidden;
+  -webkit-mask-image: linear-gradient(0deg, #000 25%, transparent 97%); mask-image: linear-gradient(0deg, #000 25%, transparent 97%); }
+.bgx-fire .road b { position: absolute; left: calc(50% - 5px); width: 10px; top: -200px; bottom: 0; background: repeating-linear-gradient(180deg, rgba(235, 240, 255, 0.85) 0 90px, transparent 90px 220px); animation: lane 1.1s linear infinite; }
+.bgx-fire .road::before, .bgx-fire .road::after { content: ""; position: absolute; top: 0; bottom: 0; width: 6px; background: rgba(150, 170, 220, 0.5); }
+.bgx-fire .road::before { left: 24%; } .bgx-fire .road::after { right: 24%; }
+.bgx-fire .wash { position: absolute; inset: 0; background: radial-gradient(ellipse 55% 55% at 20% 62%, rgba(255, 40, 50, 0.32), transparent 70%), radial-gradient(ellipse 55% 55% at 80% 62%, rgba(40, 110, 255, 0.34), transparent 70%); animation: flash 1.4s steps(1) infinite; mix-blend-mode: screen; }
+@keyframes lane { to { transform: translateY(220px); } }
+@keyframes flash { 0%, 100% { opacity: 1; } 25% { opacity: 0.25; } 50% { opacity: 0.9; } 75% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .bgx-fire .road b, .bgx-fire .wash { animation: none; } }
+@media (max-width: 899px) { .bgx-arm { background-size: auto, 240px 240px, 80px 80px, 80px 80px, 20px 20px, 20px 20px, auto; } }
 .arm-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s; }
 .arm-bg.live canvas { opacity: 1; }
-.arm-scrim { position: absolute; inset: 0; opacity: var(--copy, 1); background: linear-gradient(90deg, rgba(10, 10, 10, 0.94) 0, rgba(10, 10, 10, 0.72) 30%, rgba(10, 10, 10, 0) 58%), linear-gradient(0deg, var(--bg) 0, transparent 22%); }
+.arm-scrim { position: absolute; inset: 0; opacity: var(--copy, 1); background: linear-gradient(90deg, rgba(10, 10, 10, 0.9) 0, rgba(10, 10, 10, 0.55) 38%, rgba(10, 10, 10, 0) 70%), linear-gradient(0deg, var(--bg) 0, transparent 22%); }
 .arm-hud { position: absolute; left: max(20px, env(safe-area-inset-left, 0px)); bottom: 20px; display: flex; align-items: center; gap: 0.9rem; padding: 0.45rem 0.8rem; font: 700 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; background: var(--bg); border: var(--bw) solid var(--line); box-shadow: var(--sh-sm); opacity: 0; transition: opacity 0.6s 0.8s; }
 .arm-bg.live .arm-hud { opacity: 1; }
 .arm-hud-l { display: none; }
@@ -382,6 +410,9 @@ dialog::backdrop { background: rgba(10, 10, 10, 0.88); }
 <div class="view" data-view="home">
   <div class="arm-bg" aria-hidden="true">
     <div class="arm-wipe"></div>
+    <div class="bgx bgx-arm"></div>
+    <div class="bgx bgx-manu"><i></i></div>
+    <div class="bgx bgx-fire"><i class="road"><b></b></i><i class="wash"></i></div>
     <canvas></canvas>
     <div class="arm-scrim"></div>
     <div class="arm-hud" hidden><span class="arm-hud-l"></span><span class="arm-hud-bar"><i></i></span><span class="arm-hud-n"></span><button class="arm-pause" type="button"></button><button class="arm-pause arm-auto" type="button"></button></div>

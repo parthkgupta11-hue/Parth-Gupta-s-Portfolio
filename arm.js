@@ -19,9 +19,11 @@ const DEFS = [
   { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3, glow: [226, 150, 40] },
   { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3, glow: [40, 130, 255] },
 ];
-const E = 0.55, X = 0.35, A = 0.5;                       // explode, fly-through and arrive lengths, in viewports of scroll
-const starts = []; let total = 0;
-DEFS.forEach((d, k) => { total += k ? A : 0; starts.push(total); total += d.hold + E + X; });   // each model arrives only after the previous one has fully left
+// Turntable: each model rolls in from the left fully assembled, settles centred, holds, explodes and reassembles,
+// then rolls off to the right. The next one only starts rolling in once the previous one is fully off screen.
+const E = 0.7, RI = 0.55, RO = 0.55, H2 = 0.12;          // explode+reassemble, roll-in, roll-off, rest after reassembly (viewports of scroll)
+const starts = [], lens = []; let total = 0;
+DEFS.forEach((d, k) => { d.ri = k ? RI : 0; starts.push(total); lens.push(d.ri + d.hold + E + H2 + RO); total += lens[k]; });
 document.documentElement.style.setProperty('--run', total.toFixed(2));
 
 const ease = t => t * t * (3 - 2 * t);
@@ -94,11 +96,10 @@ async function loadModel(M) {
   const [meta, buf] = await Promise.all([fetch(M.def.file + '.json').then(r => r.json()), fetch(M.def.file + '.bin').then(r => r.arrayBuffer())]);
   M.meta = meta;
   M.spin = new THREE.Group(); M.rig = new THREE.Group(); M.spin.add(M.rig); scene.add(M.spin);
-  M.rig.position.set(-meta.pv[0], 0, -meta.pv[1]);
   M.parts = [];
   meta.parts.forEach((p, i) => {
     const grp = new THREE.Group();
-    const part = { grp, big: !!p.big, m: new THREE.Vector3(...p.m), d: new THREE.Vector3(...(p.d || [0, 0, 0])), x: new THREE.Vector3(...(p.x || [0, 0, 0])), pi: p.p === undefined ? -1 : p.p, glass: !!p.g };
+    const part = { grp, big: !!p.big, o: typeof p.o === 'number' ? Math.min(0.6, Math.max(0, p.o)) : -1, dm: Array.isArray(p.dm) && p.dm.length > 1 ? p.dm.map(w => w.map(Number)) : null, m: new THREE.Vector3(...p.m), d: new THREE.Vector3(...(p.d || [0, 0, 0])), x: new THREE.Vector3(...(p.x || [0, 0, 0])), pi: p.p === undefined ? -1 : p.p, glass: !!p.g };
     let lo, hi;
     if (p.bd) {                                           // flat PCB: box + textured faces
       const b = p.bd, w = b.x1 - b.x0, dd = b.z1 - b.z0, t = b.y1 - b.y0;
@@ -137,18 +138,16 @@ async function loadModel(M) {
   const base = p => (p.pi >= 0 ? M.parts[p.pi] : p);
   const ys = M.parts.map(p => base(p).m.y), y0 = Math.min(...ys), y1 = Math.max(...ys);
   M.parts.forEach(p => { p.delay = 0.12 + 0.28 * ((base(p).m.y - y0) / Math.max(1e-6, y1 - y0)); p.rd = seeded(p.m.x * 91 + p.m.z * 17 + p.m.y * 5); });
-  // framing: assembled and exploded extents
+  // framing: assembled and exploded extents; the rig is centred on the bounding-box centre so every model sits mid-screen
   const bb0 = new THREE.Box3(), bb1 = new THREE.Box3(), tmp = new THREE.Box3();
-  let r0 = 0, r1 = 0;
-  M.parts.forEach(p => {
-    const disp = p.pi >= 0 ? M.parts[p.pi].d.clone().add(p.x) : p.d;
-    bb0.union(tmp.set(p.lo, p.hi)); bb1.union(tmp.set(p.lo.clone().add(disp), p.hi.clone().add(disp)));
-    [[p.lo, p.hi, 0], [p.lo.clone().add(disp), p.hi.clone().add(disp), 1]].forEach(([l, h, e]) => {
-      const rr = Math.max(Math.hypot(l.x - meta.pv[0], l.z - meta.pv[1]), Math.hypot(h.x - meta.pv[0], h.z - meta.pv[1]), Math.hypot(l.x - meta.pv[0], h.z - meta.pv[1]), Math.hypot(h.x - meta.pv[0], l.z - meta.pv[1]));
-      if (e) r1 = Math.max(r1, rr); else r0 = Math.max(r0, rr);
-    });
-  });
-  M.fit = { y0: [bb0.min.y, bb0.max.y], y1: [bb1.min.y, bb1.max.y], r0, r1 };
+  const disps = M.parts.map(p => { const base = p.pi >= 0 ? M.parts[p.pi] : p; const a = [(p.pi >= 0 ? base.d.clone().add(p.x) : p.d.clone())];
+    if (base.dm) base.dm.forEach(w => a.push(new THREE.Vector3(w[1], w[2], w[3]).add(p.pi >= 0 ? p.x : new THREE.Vector3()))); return a; });
+  M.parts.forEach((p, i) => { bb0.union(tmp.set(p.lo, p.hi)); disps[i].forEach(dv => bb1.union(tmp.set(p.lo.clone().add(dv), p.hi.clone().add(dv)))); });
+  const c0 = bb0.getCenter(new THREE.Vector3()), c1 = bb1.getCenter(new THREE.Vector3());
+  const rad = (bb, c) => Math.max(...[bb.min.x, bb.max.x].flatMap(x => [bb.min.z, bb.max.z].map(z => Math.hypot(x - c.x, z - c.z))));
+  M.c0 = c0; M.c1 = c1;
+  M.fit = { y0: [bb0.min.y, bb0.max.y], y1: [bb1.min.y, bb1.max.y], r0: rad(bb0, c0), r1: rad(bb1, c1) };
+  M.spin.visible = false;
   M.ready = true;
 }
 
@@ -156,6 +155,17 @@ const aspectOf = () => Math.max(0.5, innerWidth / innerHeight);
 function distFor(h, r, fillV, fillH) {   // distance so height h and half-width r fit
   const vh = 2 * Math.tan(THREE.MathUtils.degToRad(14));
   return Math.max(h / (vh * fillV), (2 * r) / (vh * aspectOf() * fillH));
+}
+
+// Themed backdrops (CSS layers, one per model) crossfade with the palette sweep.
+const bgLayers = [...bg.querySelectorAll('.bgx')];
+let bgKey = '';
+function themeBg(pa, pe) {
+  const key = pa + ':' + pe.toFixed(2); if (key === bgKey) return; bgKey = key;
+  bgLayers.forEach((el, k) => {
+    const w = k === pa ? (pa ? pe : 1) : (k === pa - 1 ? 1 - pe : 0);
+    el.style.opacity = w.toFixed(3); el.style.visibility = w > 0.003 ? 'visible' : 'hidden';
+  });
 }
 
 // ---------- state ----------
@@ -183,35 +193,47 @@ const t0 = performance.now();
 const theme = DEFS[0].glow.slice(); let glowKey = '';
 let last = t0, yaw = 0.6, Ss = 0, shown = '';
 
-// stage parameter of model k at scroll S (in viewports): <0 arriving, 0..1 exploding, >1 flying through
+// timeline of model k at scroll S: explode amount e (0..1..0), roll position r (-1 left of view .. 0 centred .. +1 right of view), roll spin
+const easeOut = t => 1 - Math.pow(1 - t, 3);
 function stageOf(k, S) {
-  const x = S - starts[k], d = DEFS[k];
-  if (x < 0) return k === 0 ? 0 : -clamp01(-x / A);
-  if (x < d.hold) return 0;
-  if (x < d.hold + E) return (x - d.hold) / E;
-  return 1 + (x - d.hold - E) / X;
+  const x = S - starts[k], d = DEFS[k], offAt = d.ri + d.hold + E + H2;
+  const t = clamp01((x - d.ri - d.hold) / E);
+  const e = ease(clamp01(Math.min(t, 1 - t) * 2.6));
+  let r = 0, spin = 0;
+  if (d.ri && x < d.ri) { const u = easeOut(clamp01(x / d.ri)); r = -(1 - u); spin = -(1 - u) * 2.6; }
+  else if (x > offAt) { const v = clamp01((x - offAt) / RO); r = v * v; spin = r * 2.6; }
+  return { e, r, spin, on: x >= 0 && x <= lens[k] };
 }
 
-function pose(M, s, k, now) {
-  const g = M.spin;
-  const p = clamp01(s), e = ease(p);
-  M.parts.forEach((q, i) => {
-    const t = ease(clamp01((p * 1.35 - q.delay) / 0.65));
+// explode offset of a part at (eased) progress t: waypoints if the part has them, else a straight line along its vector
+const wp = new THREE.Vector3();
+function offsetOf(q, t, out) {
+  const w = q.dm;
+  if (!w) return out.copy(q.d).multiplyScalar(t);
+  if (t <= w[0][0]) return out.set(w[0][1], w[0][2], w[0][3]).multiplyScalar(t / Math.max(1e-6, w[0][0]));
+  for (let i = 1; i < w.length; i++) if (t <= w[i][0]) {
+    const f = (t - w[i - 1][0]) / Math.max(1e-6, w[i][0] - w[i - 1][0]);
+    return out.set(lerp(w[i - 1][1], w[i][1], f), lerp(w[i - 1][2], w[i][2], f), lerp(w[i - 1][3], w[i][3], f));
+  }
+  const l = w[w.length - 1]; return out.set(l[1], l[2], l[3]);
+}
+// part progress: own start delay o (0..0.6) if the data gives one, otherwise the built-in height-ordered stagger
+const prog = (q, p) => q.o >= 0 ? ease(clamp01((p - q.o) / (1 - q.o))) : ease(clamp01((p * 1.35 - q.delay) / 0.65));
+
+function pose(M, e, rx, spin, k) {
+  const g = M.spin, p = clamp01(e);
+  M.parts.forEach(q => {
     const pos = q.grp.position;
-    if (q.pi < 0) pos.copy(q.d).multiplyScalar(t);
+    if (q.pi < 0) offsetOf(q, prog(q, p), pos);
     else {
-      const par = M.parts[q.pi], pt = ease(clamp01((p * 1.35 - par.delay) / 0.65));
-      pos.copy(par.d).multiplyScalar(pt).addScaledVector(q.x, ease(clamp01((p - 0.02) / 0.4)));   // screws and horns leave first
+      const par = M.parts[q.pi];
+      offsetOf(par, prog(par, p), pos).addScaledVector(q.x, ease(clamp01((p - (q.o >= 0 ? q.o : 0.02)) / 0.4)));   // screws and horns leave first
     }
-    if (s < 0) pos.addScaledVector(q.sc, Math.pow(-s, 1.6));                                      // arriving: converge from scatter
-    else if (s > 1) { const f = s - 1; pos.addScaledVector(tmpV.copy(q.m).setY(0).normalize().multiplyScalar(5 + 6 * q.rd), f * f); }
   });
-  let z = 0;
-  if (s < 0) z = -34 * Math.pow(-s, 1.3);
-  else if (s > 1) z = 48 * Math.pow(s - 1, 1.5);
-  g.position.set(0, 0, z);
-  g.rotation.y = yaw + k * 0.9 + e * 1.0;
-  g.visible = s > -1.01 && s < 2.05;
+  const c = tmpV.lerpVectors(M.c0, M.c1, ease(p));
+  M.rig.position.set(-c.x, 0, -c.z);
+  g.position.set(rx, 0, 0);
+  g.rotation.y = yaw + k * 0.9 + p * 1.0 + spin;
 }
 
 function frame(now) {
@@ -239,11 +261,12 @@ function frame(now) {
   sx += (mx - sx) * 0.05; sy += (my - sy) * 0.05;
 
   // which model is in front
-  let act = 0;
-  for (let k = 0; k < DEFS.length; k++) if (Ss >= starts[k] - A) act = k;
-  // Background palette: as the next model arrives, its colour sweeps in around the glow like a clock hand
-  const pk = act ? clamp01((Ss - (starts[act] - A)) / A) : 1, pe = ease(pk);
-  const nw = DEFS[act].glow, pv = DEFS[act ? act - 1 : 0].glow;
+  let act = 0, pa = 0;
+  for (let k = 0; k < DEFS.length; k++) { if (Ss >= starts[k]) act = k; if (Ss >= starts[k] - (k ? RO : 0)) pa = k; }
+  // Background palette: from the moment the old model starts rolling off until the new one has settled, the new colour sweeps in
+  const pk = pa ? clamp01((Ss - (starts[pa] - RO)) / (RO + RI)) : 1, pe = ease(pk);
+  const nw = DEFS[pa].glow, pv = DEFS[pa ? pa - 1 : 0].glow;
+  themeBg(pa, pe);
   for (let i = 0; i < 3; i++) theme[i] = lerp(pv[i], nw[i], pe);
   const gl = (pk >= 1 ? nw : pv).join(','), g2 = nw.join(','), ang = (pe * 360).toFixed(1) + 'deg';
   const key = gl + '|' + g2 + '|' + ang;
@@ -254,9 +277,10 @@ function frame(now) {
   stage.rotation.y = (1 - pe) * -1.6;                                   // the floor spins into place with the sweep
   models.forEach((M, k) => {
     if (!M.ready) return;
-    let s = stageOf(k, Ss);
-    if (k === 0 && intro > 0 && Ss < 0.05) s = -0.6 * intro;
-    pose(M, s, k, now); M.s = s;
+    const st = stageOf(k, Ss);
+    if (k === 0 && intro > 0 && Ss < 0.05) { st.r = -easeOut(intro); st.spin = st.r * 2.6; }
+    M.s = st.e; M.st = st;
+    M.spin.visible = k === act && st.on;               // only the current model is ever drawn
   });
   const M = models[act], sA = M.ready ? M.s : 0;
 
@@ -270,8 +294,10 @@ function frame(now) {
     scene.fog.near = R + 4; scene.fog.far = R + 26;
     cam.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
     cam.lookAt(look);
-    const off = small() ? 0 : 0.19 * (1 - ce);
-    if (small()) cam.setViewOffset(W, H, 0, H * 0.08 * (1 - ce), W, H); else cam.setViewOffset(W, H, -W * off, 0, W, H);
+    if (small()) cam.setViewOffset(W, H, 0, H * 0.08 * (1 - ce), W, H); else cam.clearViewOffset();
+    // roll distance: far enough that the whole model (at its widest) is off screen, whichever way it spins
+    const halfW = R * Math.tan(THREE.MathUtils.degToRad(14)) * cam.aspect, D = halfW + f.r0 * 1.15 + 0.5;
+    pose(M, sA, M.st.r * D, M.st.spin, act);
     stage.position.y = lerp(stage.position.y, M.meta.fl, 0.12);
     axis.material.opacity = 0.4 * clamp01(sA * 3) * (sA > 1 ? 0 : 1);
     // HUD
@@ -286,9 +312,9 @@ function frame(now) {
   // hero copy fades as the arm comes apart; chapter captions follow each model
   view.style.setProperty('--copy', (1 - clamp01((Ss - 0.12) / 0.35)).toFixed(3));
   chaps.forEach((c, k) => {
-    const x = Ss - starts[k], hold = DEFS[k].hold;
-    const inn = k === 0 ? clamp01((x - 0.5 * hold) / 0.25) : clamp01((x + 0.15) / 0.25);
-    const out = 1 - clamp01((x - hold - E - 0.02) / 0.18);
+    const x = Ss - starts[k], d = DEFS[k];
+    const inn = k === 0 ? clamp01((x - 0.5 * d.hold) / 0.25) : clamp01((x - d.ri * 0.75) / 0.25);
+    const out = 1 - clamp01((x - (d.ri + d.hold + E + H2)) / 0.15);
     const o = Math.min(inn, out);
     c.style.opacity = o.toFixed(3); c.style.transform = `translateY(${((1 - o) * 18).toFixed(1)}px)`;
     c.style.pointerEvents = o > 0.6 ? 'auto' : 'none'; c.style.visibility = o > 0.01 ? 'visible' : 'hidden';

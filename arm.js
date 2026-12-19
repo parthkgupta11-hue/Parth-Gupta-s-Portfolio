@@ -84,10 +84,10 @@ function makeStage() {
 const stages = DEFS.map(makeStage), cams = DEFS.map(() => new THREE.PerspectiveCamera(28, 1, 0.1, 90));
 const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
 axis.computeLineDistances();
-const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = [];
+const dustN = 110, dustPos = new Float32Array(dustN * 3), dustSeed = [];
 for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-dustMat = new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false }); /* dust removed: plain black backdrop */
+dustMat = new THREE.PointsMaterial({ color: 0x9aa3b5, size: 0.05, transparent: true, opacity: 0.4, depthWrite: false }); scene.add(new THREE.Points(dustGeo, dustMat));
 
 // ---------- models ----------
 const models = DEFS.map(d => ({ def: d, ready: false }));
@@ -272,7 +272,7 @@ function frame(now) {
     M.s = e;
     M.spin.visible = true;
     st.ringMat.color.setRGB(...c); st.gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
-    rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
+    rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75));
     cm.aspect = P.w / P.h; cm.updateProjectionMatrix();
     const ce = ease(clamp01(e * 1.4)), f = M.fit, sm = small(), asp = cm.aspect;
     const R0 = distFor(f.y0[1] - f.y0[0], f.r0, sm ? 0.62 : 0.5, 0.8, asp), R1 = distFor(f.y1[1] - f.y1[0], f.r1, sm ? 0.8 : 0.72, 0.9, asp);

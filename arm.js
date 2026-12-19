@@ -83,11 +83,11 @@ function makeStage() {
 }
 const stages = DEFS.map(makeStage), cams = DEFS.map(() => new THREE.PerspectiveCamera(28, 1, 0.1, 90));
 const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
-axis.computeLineDistances(); scene.add(axis);
+axis.computeLineDistances();
 const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = [];
 for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 18; dustPos[i * 3 + 1] = Math.random() * 12 - 2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 18; dustSeed.push(Math.random() * 6.28); }
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-dustMat = new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false }); scene.add(new THREE.Points(dustGeo, dustMat));
+dustMat = new THREE.PointsMaterial({ color: 0xff6a55, size: 0.045, transparent: true, opacity: 0.55, depthWrite: false }); /* dust removed: plain black backdrop */
 
 // ---------- models ----------
 const models = DEFS.map(d => ({ def: d, ready: false }));
@@ -231,7 +231,7 @@ function pose(M, e, spin, k) {
   });
   const c = tmpV.lerpVectors(M.c0, M.c1, ease(p));
   M.rig.position.set(-c.x, 0, -c.z);
-  g.rotation.y = yaw + k * 0.9 + p * 1.0 + spin;
+  g.rotation.y = yaw + k * 0.9 + spin;
 }
 
 function frame(now) {
@@ -270,7 +270,7 @@ function frame(now) {
     if (!M.ready) return;
     const P = panel(k), cm = cams[k], e = eOf(k, Ss), c = DEFS[k].glow.map(v => v / 255), st = stages[k];
     M.s = e;
-    st.stage.visible = true; M.spin.visible = true;
+    M.spin.visible = true;
     st.ringMat.color.setRGB(...c); st.gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
     rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
     cm.aspect = P.w / P.h; cm.updateProjectionMatrix();
@@ -282,12 +282,11 @@ function frame(now) {
     scene.fog.near = R + 4; scene.fog.far = R + 26;
     cm.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
     cm.lookAt(look);
-    pose(M, e, 0, k);
+    pose(M, e, ease(clamp01((Ss - HOLD) / E)) * Math.PI * 2, k);   // one full turn in the same direction through the whole explode-and-reassemble
     st.stage.position.y = M.meta.fl;
-    axis.visible = true; axis.material.opacity = 0.4 * clamp01(e * 3);
     renderer.setViewport(P.x, P.y, P.w, P.h); renderer.setScissor(P.x, P.y, P.w, P.h);
     renderer.render(scene, cm);
-    st.stage.visible = false; M.spin.visible = false; axis.visible = false;
+    st.stage.visible = false; M.spin.visible = false;
   });
 
   // hero copy fades as the arm comes apart; chapter captions follow each model

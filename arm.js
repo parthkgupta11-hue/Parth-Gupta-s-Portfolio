@@ -18,13 +18,11 @@ const DEFS = [
   { id: 'arm', file: 'arm', name: 'Robotic arm', el: 0.2, hold: 0.45, glow: [232, 32, 26] },
   { id: 'manu', file: 'manu', name: 'Manufacturing prototype', el: 0.34, hold: 0.3, glow: [226, 150, 40] },
   { id: 'fire', file: 'fire', name: 'RC firetruck', el: 0.5, hold: 0.3, glow: [40, 130, 255] },
-  { id: 'head', file: 'head', name: 'Humanoid head', el: 0.12, hold: 0.3, glow: [32, 205, 190] },
 ];
-// Turntable: each model rolls in from the left fully assembled, settles centred, holds, explodes and reassembles,
-// then rolls off to the right. The next one only starts rolling in once the previous one is fully off screen.
-const E = 0.7, RI = 0.55, RO = 0.55, H2 = 0.12;          // explode+reassemble, roll-in, roll-off, rest after reassembly (viewports of scroll)
-const starts = [], lens = []; let total = 0;
-DEFS.forEach((d, k) => { d.ri = k ? RI : 0; starts.push(total); lens.push(d.ri + d.hold + E + H2 + RO); total += lens[k]; });
+// Split screen: all three models share one timeline, side by side. They hold assembled, explode together (slightly staggered
+// left to right) and reassemble.
+const HOLD = 0.35, E = 1.1, REST = 0.35, STAG = 0.12;
+const total = HOLD + E + REST + STAG * (DEFS.length - 1);
 document.documentElement.style.setProperty('--run', total.toFixed(2));
 
 const ease = t => t * t * (3 - 2 * t);
@@ -32,7 +30,7 @@ const clamp01 = v => Math.min(1, Math.max(0, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-renderer.setClearColor(0x000000, 0);
+renderer.setClearColor(0x000000, 0); renderer.autoClear = false;
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x0a0a0a, 14, 34);
 const cam = new THREE.PerspectiveCamera(28, 1.6, 0.1, 90);
@@ -67,9 +65,9 @@ const edgeGlass = new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: tr
 const texLoader = new THREE.TextureLoader();
 
 // Stage: polar floor grid, red ring, dashed axis, dust.
-const stage = new THREE.Group(); scene.add(stage);
-let gridMat, ringMat, dustMat;
-(function () {
+let dustMat;
+function makeStage() {
+  const stage = new THREE.Group(); let gridMat, ringMat;
   const pts = [], R = 10, seg = 96;
   for (let r = 1; r <= R; r++) for (let i = 0; i < seg; i++) {
     const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
@@ -81,7 +79,9 @@ let gridMat, ringMat, dustMat;
   const ring = []; for (let i = 0; i < 128; i++) { const a0 = i / 128 * Math.PI * 2, a1 = (i + 1) / 128 * Math.PI * 2; ring.push(Math.cos(a0) * 1.7, 0.01, Math.sin(a0) * 1.7, Math.cos(a1) * 1.7, 0.01, Math.sin(a1) * 1.7); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
   ringMat = new THREE.LineBasicMaterial({ color: 0xe8201a }); stage.add(new THREE.LineSegments(rg, ringMat));
-})();
+  scene.add(stage); return { stage, gridMat, ringMat };
+}
+const stages = DEFS.map(makeStage), cams = DEFS.map(() => new THREE.PerspectiveCamera(28, 1, 0.1, 90));
 const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -3, 0), new THREE.Vector3(0, 12, 0)]), new THREE.LineDashedMaterial({ color: 0xbdbdbd, dashSize: 0.12, gapSize: 0.1, transparent: true, opacity: 0 }));
 axis.computeLineDistances(); scene.add(axis);
 const dustN = 160, dustPos = new Float32Array(dustN * 3), dustSeed = [];
@@ -152,10 +152,9 @@ async function loadModel(M) {
   M.ready = true;
 }
 
-const aspectOf = () => Math.max(0.5, innerWidth / innerHeight);
-function distFor(h, r, fillV, fillH) {   // distance so height h and half-width r fit
+function distFor(h, r, fillV, fillH, asp) {   // distance so height h and half-width r fit
   const vh = 2 * Math.tan(THREE.MathUtils.degToRad(14));
-  return Math.max(h / (vh * fillV), (2 * r) / (vh * aspectOf() * fillH));
+  return Math.max(h / (vh * fillV), (2 * r) / (vh * asp * fillH));
 }
 
 // Themed backdrops (CSS layers, one per model) crossfade with the palette sweep.
@@ -194,16 +193,14 @@ const t0 = performance.now();
 const theme = DEFS[0].glow.slice(); let glowKey = '';
 let last = t0, yaw = 0.6, Ss = 0, shown = '';
 
-// timeline of model k at scroll S: explode amount e (0..1..0), roll position r (-1 left of view .. 0 centred .. +1 right of view), roll spin
+// explode amount of model k at scroll S (0 -> 1 -> 0)
 const easeOut = t => 1 - Math.pow(1 - t, 3);
-function stageOf(k, S) {
-  const x = S - starts[k], d = DEFS[k], offAt = d.ri + d.hold + E + H2;
-  const t = clamp01((x - d.ri - d.hold) / E);
-  const e = ease(clamp01(Math.min(t, 1 - t) * 2.6));
-  let r = 0, spin = 0;
-  if (d.ri && x < d.ri) { const u = easeOut(clamp01(x / d.ri)); r = -(1 - u); spin = -(1 - u) * 2.6; }
-  else if (x > offAt) { const v = clamp01((x - offAt) / RO); r = v * v; spin = r * 2.6; }
-  return { e, r, spin, on: x >= 0 && x <= lens[k] };
+function eOf(k, S) { const t = clamp01((S - k * STAG - HOLD) / E); return ease(clamp01(Math.min(t, 1 - t) * 2.6)); }
+// panel rectangle in CSS px, GL origin bottom-left: three columns on desktop, three rows on phones
+function panel(k) {
+  const n = DEFS.length;
+  if (!small()) { const x0 = Math.round(k * W / n), x1 = Math.round((k + 1) * W / n); return { x: x0, y: 0, w: x1 - x0, h: H }; }
+  const y0 = Math.round(k * H / n), y1 = Math.round((k + 1) * H / n); return { x: 0, y: H - y1, w: W, h: y1 - y0 };
 }
 
 // explode offset of a part at (eased) progress t: waypoints if the part has them, else a straight line along its vector
@@ -221,7 +218,7 @@ function offsetOf(q, t, out) {
 // part progress: own start delay o (0..0.6) if the data gives one, otherwise the built-in height-ordered stagger
 const prog = (q, p) => q.o >= 0 ? ease(clamp01((p - q.o) / (1 - q.o))) : ease(clamp01((p * 1.35 - q.delay) / 0.65));
 
-function pose(M, e, rx, spin, k) {
+function pose(M, e, spin, k) {
   const g = M.spin, p = clamp01(e);
   M.parts.forEach(q => {
     const pos = q.grp.position;
@@ -233,7 +230,6 @@ function pose(M, e, rx, spin, k) {
   });
   const c = tmpV.lerpVectors(M.c0, M.c1, ease(p));
   M.rig.position.set(-c.x, 0, -c.z);
-  g.position.set(rx, 0, 0);
   g.rotation.y = yaw + k * 0.9 + p * 1.0 + spin;
 }
 
@@ -261,65 +257,38 @@ function frame(now) {
   if (!still && !paused) yaw += dt * 0.32;
   sx += (mx - sx) * 0.05; sy += (my - sy) * 0.05;
 
-  // which model is in front
-  let act = 0, pa = 0;
-  for (let k = 0; k < DEFS.length; k++) { if (Ss >= starts[k]) act = k; if (Ss >= starts[k] - (k ? RO : 0)) pa = k; }
-  // Background palette: from the moment the old model starts rolling off until the new one has settled, the new colour sweeps in
-  const pk = pa ? clamp01((Ss - (starts[pa] - RO)) / (RO + RI)) : 1, pe = ease(pk);
-  const nw = DEFS[pa].glow, pv = DEFS[pa ? pa - 1 : 0].glow;
-  themeBg(pa, pe);
-  for (let i = 0; i < 3; i++) theme[i] = lerp(pv[i], nw[i], pe);
-  const gl = (pk >= 1 ? nw : pv).join(','), g2 = nw.join(','), ang = (pe * 360).toFixed(1) + 'deg';
-  const key = gl + '|' + g2 + '|' + ang;
-  if (key !== glowKey) { glowKey = key; bg.style.setProperty('--glow', gl); bg.style.setProperty('--glow2', g2); bg.style.setProperty('--a', pk >= 1 ? '361deg' : ang); }
-  const c = theme.map(v => v / 255);
-  ringMat.color.setRGB(...c); rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
-  gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
-  stage.rotation.y = (1 - pe) * -1.6;                                   // the floor spins into place with the sweep
-  models.forEach((M, k) => {
-    if (!M.ready) return;
-    const st = stageOf(k, Ss);
-    if (k === 0 && intro > 0 && Ss < 0.05) { st.r = -easeOut(intro); st.spin = st.r * 2.6; }
-    M.s = st.e; M.st = st;
-    M.spin.visible = k === act && st.on;               // only the current model is ever drawn
-  });
-  const M = models[act], sA = M.ready ? M.s : 0;
-
-  // camera: fit the active model's assembled frame, then its exploded frame
-  if (M.ready) {
-    const ce = ease(clamp01(sA * 1.4)), f = M.fit;
-    const sm = small(), R0 = distFor(f.y0[1] - f.y0[0], f.r0, sm ? 0.45 : 0.6, sm ? 0.95 : 0.5), R1 = distFor(f.y1[1] - f.y1[0], f.r1, sm ? 0.55 : 0.74, sm ? 1 : 0.78);
-    const R = lerp(R0, R1, ce) * (small() ? 1.15 : 1);
-    look.set(0, lerp((f.y0[0] + f.y0[1]) / 2, (f.y1[0] + f.y1[1]) / 2, ce), 0);
-    const el = lerp(M.def.el, M.def.el + 0.12, ce) + sy * 0.1, az = sx * 0.25;
-    scene.fog.near = R + 4; scene.fog.far = R + 26;
-    cam.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
-    cam.lookAt(look);
-    if (small()) cam.setViewOffset(W, H, 0, H * 0.08 * (1 - ce), W, H); else cam.clearViewOffset();
-    // roll distance: far enough that the whole model (at its widest) is off screen, whichever way it spins
-    const halfW = R * Math.tan(THREE.MathUtils.degToRad(14)) * cam.aspect, D = halfW + f.r0 * 1.15 + 0.5;
-    pose(M, sA, M.st.r * D, M.st.spin, act);
-    stage.position.y = lerp(stage.position.y, M.meta.fl, 0.12);
-    axis.material.opacity = 0.4 * clamp01(sA * 3) * (sA > 1 ? 0 : 1);
-    // HUD
-    hudName.textContent = String(act + 1).padStart(2, '0') + ' · ' + M.def.name;
-    const n = Math.round(clamp01(sA) * 100), txt = 'EXPLODE ' + String(n).padStart(3, '0') + '%';
-    if (txt !== shown) { shown = txt; hudNum.textContent = txt; hudBar.style.width = n + '%'; }
-  }
   const da = dustPos; for (let i = 0; i < dustN; i++) { da[i * 3 + 1] += dt * 0.12; if (da[i * 3 + 1] > 10) da[i * 3 + 1] = -3; da[i * 3] += Math.sin(now / 4000 + dustSeed[i]) * dt * 0.05; }
   dustGeo.attributes.position.needsUpdate = true;
-  renderer.render(scene, cam);
+  renderer.setScissorTest(true); renderer.setViewport(0, 0, W, H); renderer.setScissor(0, 0, W, H); renderer.clear();
+  models.forEach((M, k) => {
+    stages[k].stage.visible = false; if (M.spin) M.spin.visible = false;
+  });
+  models.forEach((M, k) => {
+    if (!M.ready) return;
+    const P = panel(k), cm = cams[k], e = eOf(k, Ss), c = DEFS[k].glow.map(v => v / 255), st = stages[k];
+    M.s = e;
+    st.stage.visible = true; M.spin.visible = true;
+    st.ringMat.color.setRGB(...c); st.gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
+    rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
+    cm.aspect = P.w / P.h; cm.updateProjectionMatrix();
+    const ce = ease(clamp01(e * 1.4)), f = M.fit, sm = small(), asp = cm.aspect;
+    const R0 = distFor(f.y0[1] - f.y0[0], f.r0, sm ? 0.62 : 0.5, 0.8, asp), R1 = distFor(f.y1[1] - f.y1[0], f.r1, sm ? 0.8 : 0.72, 0.9, asp);
+    const R = lerp(R0, R1, ce);
+    look.set(0, lerp((f.y0[0] + f.y0[1]) / 2, (f.y1[0] + f.y1[1]) / 2, ce), 0);
+    const el = lerp(DEFS[k].el, DEFS[k].el + 0.12, ce) + sy * 0.1, az = sx * 0.25;
+    scene.fog.near = R + 4; scene.fog.far = R + 26;
+    cm.position.set(R * Math.cos(el) * Math.sin(az), look.y + R * Math.sin(el), R * Math.cos(el) * Math.cos(az));
+    cm.lookAt(look);
+    pose(M, e, 0, k);
+    st.stage.position.y = M.meta.fl;
+    axis.visible = true; axis.material.opacity = 0.4 * clamp01(e * 3);
+    renderer.setViewport(P.x, P.y, P.w, P.h); renderer.setScissor(P.x, P.y, P.w, P.h);
+    renderer.render(scene, cm);
+    st.stage.visible = false; M.spin.visible = false; axis.visible = false;
+  });
 
   // hero copy fades as the arm comes apart; chapter captions follow each model
   view.style.setProperty('--copy', (1 - clamp01((Ss - 0.12) / 0.35)).toFixed(3));
-  chaps.forEach((c, k) => {
-    const x = Ss - starts[k], d = DEFS[k];
-    const inn = k === 0 ? clamp01((x - 0.5 * d.hold) / 0.25) : clamp01((x - d.ri * 0.75) / 0.25);
-    const out = 1 - clamp01((x - (d.ri + d.hold + E + H2)) / 0.15);
-    const o = Math.min(inn, out);
-    c.style.opacity = o.toFixed(3); c.style.transform = `translateY(${((1 - o) * 18).toFixed(1)}px)`;
-    c.style.pointerEvents = o > 0.6 ? 'auto' : 'none'; c.style.visibility = o > 0.01 ? 'visible' : 'hidden';
-  });
   view.classList.toggle('apart', Ss > 0.3);
 }
 
@@ -330,5 +299,4 @@ requestAnimationFrame(frame);
 // Other models load on demand: the next one as soon as the current one is on screen, never all at once.
 const loading = new Set();
 function want(k) { const M = models[k]; if (!M || M.ready || loading.has(k)) return; loading.add(k); loadModel(M).catch(() => {}); }
-setInterval(() => { const S = scrollY / innerHeight; for (let k = 1; k < models.length; k++) if (S > starts[k] - 2.2) want(k); }, 400);
-setTimeout(() => want(1), 2500);   // warm the next chapter while the first is still on screen
+setTimeout(() => { want(1); want(2); }, 400);

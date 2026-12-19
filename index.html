@@ -140,6 +140,16 @@ html { -webkit-tap-highlight-color: transparent; }
 .bgx-fire .wash { position: absolute; inset: 0; background: radial-gradient(ellipse 55% 55% at 20% 62%, rgba(255, 40, 50, 0.32), transparent 70%), radial-gradient(ellipse 55% 55% at 80% 62%, rgba(40, 110, 255, 0.34), transparent 70%); animation: flash 1.4s steps(1) infinite; mix-blend-mode: screen; }
 @keyframes lane { to { transform: translateY(220px); } }
 @keyframes flash { 0%, 100% { opacity: 1; } 25% { opacity: 0.25; } 50% { opacity: 0.9; } 75% { opacity: 0.2; } }
+/* split screen: the three themed backdrops sit side by side (rows on phones) */
+.bgx { opacity: 1 !important; visibility: visible !important; width: 33.3334%; }
+.bgx-arm { left: 0; } .bgx-manu { left: 33.3333%; } .bgx-fire { left: 66.6667%; } .bgx-head { display: none; }
+.bgx-manu, .bgx-fire { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.14); }
+.arm-wipe { display: none; }
+@media (max-width: 899px) {
+  .bgx { width: auto; left: 0; right: 0; height: 33.3334%; }
+  .bgx-arm { top: 0; } .bgx-manu { top: 33.3333%; } .bgx-fire { top: 66.6667%; }
+  .bgx-manu, .bgx-fire { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14); }
+}
 @media (prefers-reduced-motion: reduce) { .bgx-fire .road b, .bgx-fire .wash { animation: none; } }
 @media (max-width: 899px) { .bgx-arm { background-size: auto, 240px 240px, 80px 80px, 80px 80px, 20px 20px, 20px 20px, auto; } }
 .arm-bg canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.2s; }

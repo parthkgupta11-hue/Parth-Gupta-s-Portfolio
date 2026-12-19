@@ -206,9 +206,9 @@ let paused = false;   // idle spin is always on
 // Auto-scroll is always on: it glides through the story (about 40 s). Any wheel, touch or key press takes over,
 // and it picks up again after a few idle seconds, until the story ends.
 let auto = false, ap = 0, resume = 0, sp = 0;
-const arm = () => { if (!still && scrollY / innerHeight < total + 0.05) { ap = scrollY; auto = true; } };
+const arm = () => {};   // auto-scroll disabled: the page only moves when the visitor scrolls
 ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, () => { auto = false; clearTimeout(resume); resume = setTimeout(arm, 5000); }, { passive: true }));
-setTimeout(arm, 3500);
+
 
 const look = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const t0 = performance.now();

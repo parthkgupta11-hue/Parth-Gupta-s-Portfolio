@@ -223,7 +223,7 @@ function frame(now) {
     if (scrollY / vh >= total + 0.05) auto = false;
     else {
       if (Math.abs(ap - scrollY) > 3) ap = scrollY;
-      sp += (0.14 - sp) * Math.min(1, dt * 1.5);                         // ease in to cruising speed
+      sp += (0.28 - sp) * Math.min(1, dt * 1.5);                         // ease in to cruising speed
       ap += vh * sp * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' });
     }
   } else sp = 0;
@@ -241,15 +241,17 @@ function frame(now) {
   // which model is in front
   let act = 0;
   for (let k = 0; k < DEFS.length; k++) if (Ss >= starts[k] - A) act = k;
-  // background theme follows the model in front, blended smoothly
-  const tg = DEFS[act].glow; theme.forEach((v, i) => theme[i] += (tg[i] - v) * Math.min(1, dt * 3));
-  const gl = theme.map(Math.round).join(',');
-  if (gl !== glowKey) {
-    glowKey = gl; bg.style.setProperty('--glow', gl);
-    const c = theme.map(v => v / 255);
-    ringMat.color.setRGB(...c); rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
-    gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
-  }
+  // Background palette: as the next model arrives, its colour sweeps in around the glow like a clock hand
+  const pk = act ? clamp01((Ss - (starts[act] - A)) / A) : 1, pe = ease(pk);
+  const nw = DEFS[act].glow, pv = DEFS[act ? act - 1 : 0].glow;
+  for (let i = 0; i < 3; i++) theme[i] = lerp(pv[i], nw[i], pe);
+  const gl = (pk >= 1 ? nw : pv).join(','), g2 = nw.join(','), ang = (pe * 360).toFixed(1) + 'deg';
+  const key = gl + '|' + g2 + '|' + ang;
+  if (key !== glowKey) { glowKey = key; bg.style.setProperty('--glow', gl); bg.style.setProperty('--glow2', g2); bg.style.setProperty('--a', pk >= 1 ? '361deg' : ang); }
+  const c = theme.map(v => v / 255);
+  ringMat.color.setRGB(...c); rimL.color.setRGB(...c.map(v => 0.25 + v * 0.75)); dustMat.color.setRGB(...c.map(v => 0.35 + v * 0.65));
+  gridMat.color.setRGB(0.29 + c[0] * 0.12, 0.29 + c[1] * 0.12, 0.29 + c[2] * 0.12);
+  stage.rotation.y = (1 - pe) * -1.6;                                   // the floor spins into place with the sweep
   models.forEach((M, k) => {
     if (!M.ready) return;
     let s = stageOf(k, Ss);

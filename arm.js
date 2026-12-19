@@ -8,8 +8,6 @@ const canvas = bg.querySelector('canvas');
 const hudName = bg.querySelector('.arm-hud-l');
 const hudBar = bg.querySelector('.arm-hud-bar i');
 const hudNum = bg.querySelector('.arm-hud-n');
-const pauseBtn = bg.querySelector('.arm-pause:not(.arm-auto)');
-const autoBtn = bg.querySelector('.arm-auto');
 const view = bg.closest('.view');
 const chaps = [...document.querySelectorAll('.chap')];
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -50,6 +48,9 @@ function rimmed(mat) {
         vec3 rimC = mix(vec3(0.72, 0.78, 0.92), vec3(1.0, 0.45, 0.33), step(0.12, vColor.r - vColor.b));
       #else
         vec3 rimC = vec3(0.7, 0.8, 0.95);
+      #endif
+      #ifdef USE_COLOR
+        rimF *= mix(0.2, 1.0, smoothstep(0.02, 0.25, dot(vColor.rgb, vec3(0.3, 0.59, 0.11))));
       #endif
       outgoingLight += rimC * rimF * 0.6;
       #include <opaque_fragment>`);
@@ -167,14 +168,14 @@ size(); addEventListener('resize', size);
 let mx = 0, my = 0, sx = 0, sy = 0;
 addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; } }, { passive: true });
 
-let paused = false;
-pauseBtn.addEventListener('click', () => { paused = !paused; pauseBtn.setAttribute('aria-pressed', paused); pauseBtn.textContent = paused ? 'Spin: off' : 'Spin: on'; });
+let paused = false;   // idle spin is always on
 
-// Auto-scroll: glides through the whole story (about 40 s); any wheel, touch or key press hands control back.
-let auto = false, ap = 0;
-function setAuto(on) { auto = on; autoBtn.setAttribute('aria-pressed', on); autoBtn.textContent = on ? 'Auto-scroll: on' : 'Auto-scroll'; }
-autoBtn.addEventListener('click', () => { if (!auto && scrollY / innerHeight >= total + 0.1) scrollTo({ top: 0, behavior: 'instant' }); setAuto(!auto); });
-['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, e => { if (auto && !(e.type === 'pointerdown' && e.target.closest && e.target.closest('.arm-auto'))) setAuto(false); }, { passive: true }));
+// Auto-scroll is always on: it glides through the story (about 40 s). Any wheel, touch or key press takes over,
+// and it picks up again after a few idle seconds, until the story ends.
+let auto = false, ap = 0, resume = 0;
+const arm = () => { if (!still && scrollY / innerHeight < total + 0.05) { ap = scrollY; auto = true; } };
+['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(ev => addEventListener(ev, () => { auto = false; clearTimeout(resume); resume = setTimeout(arm, 5000); }, { passive: true }));
+setTimeout(arm, 3500);
 
 const look = new THREE.Vector3(), tmpV = new THREE.Vector3();
 const t0 = performance.now();
@@ -216,7 +217,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (view.hidden || document.hidden) return;
   const vh = innerHeight;
-  if (auto) { if (scrollY / vh >= total + 0.05) setAuto(false); else { if (Math.abs(ap - scrollY) > 3) ap = scrollY; ap += vh * 0.1 * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' }); } }
+  if (auto) { if (scrollY / vh >= total + 0.05) auto = false; else { if (Math.abs(ap - scrollY) > 3) ap = scrollY; ap += vh * 0.1 * dt * (still ? 2 : 1); scrollTo({ top: ap, behavior: 'instant' }); } }
   const S = scrollY / vh;
   const fade = 1 - clamp01((S - total) / 0.4);
   bg.style.visibility = fade <= 0.01 ? 'hidden' : 'visible';

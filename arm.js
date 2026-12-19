@@ -179,7 +179,10 @@ function pillTabs(bar) {
 const FOV = 28, TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
 // ---------- one viewer ----------
+// Resolves when the first picture can be drawn without a hitch, with a function that starts the animation.
+// el.mvLoad goes from 0 to 1 on the way there, for the loading screen.
 export async function mount(el) {
+  el.mvLoad = 0.3;                                     // the code is here
   const stage = el.querySelector('.mv-stage'), btn = el.querySelector('.mv-toggle'), btnText = btn.querySelector('.t-text-swap'), note = el.querySelector('.mv-note');
   const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // throws without WebGL: the caller shows a still
@@ -190,10 +193,10 @@ export async function mount(el) {
 
   const cache = {}, ready = {};
   const fetchModel = id => cache[id] || (cache[id] = loadModel(id, () => invalidate()).then(m => { scene.add(m.spin); return ready[id] = m; }, e => { delete cache[id]; throw e; }));
-  let raf = 0, id = el.dataset.model, def = MODELS[id], M = await fetchModel(id);
+  let raf = 0, id = el.dataset.model, def = MODELS[id], M = await fetchModel(id); el.mvLoad = 0.6;
 
   // p: 0 together, 1 apart. intro: 0 lines only, 1 filled in. old: the model being wiped away, sweep: how far. s = 1 / zoom, ox/oy = what the view is centred on (px).
-  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = yaw, tilt = 0, tiltGoal = 0, intro = 0, want = id, old = null, sweep = 0, dir = 1, last = 0, W = 1, H = 1;
+  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = yaw, tilt = 0, tiltGoal = 0, intro = 0, held = true, want = id, old = null, sweep = 0, dir = 1, last = 0, W = 1, H = 1;
   let s = 1, sGoal = 1, ox = 0, oy = 0, oxGoal = 0, oyGoal = 0, pivot = null;
   const look = new THREE.Vector3(), v = new THREE.Vector3(), ray = new THREE.Raycaster();
 
@@ -248,7 +251,7 @@ export async function mount(el) {
     fetchModel(to).then(start, () => { if (want !== to) return; want = id; tabs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.model === id))); note.textContent = 'That model did not load. Check your connection and try again.'; });
   }
   function start() {
-    if (old || want === id || !ready[want]) return;
+    if (held || old || want === id || !ready[want]) return;
     dir = order.indexOf(want) > order.indexOf(id) ? 1 : -1; old = { M, def, yaw, tilt }; intro = 1; sweep = 0;
     id = want; M = ready[id]; def = MODELS[id]; yaw = yawGoal = def.yaw; tilt = tiltGoal = 0; reset(false); invalidate();
   }
@@ -324,16 +327,16 @@ export async function mount(el) {
   }
   const toward = (x, goal, step) => x < goal ? Math.min(goal, x + step) : Math.max(goal, x - step);
   function frame(now) {
-    raf = 0; const dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60, snap = reduced.matches, k = snap ? 1 : 1 - Math.exp(-dt * 12); last = now;
-    intro = snap ? 1 : Math.min(1, intro + dt / 0.9); p = snap ? pGoal : toward(p, pGoal, dt / 1.5);
-    if (old) { sweep = snap ? 1 : Math.min(1, sweep + dt / (want === id ? 1.15 : 0.4)); if (sweep === 1) { old = null; start(); } }
+    raf = 0; const dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60, snap = reduced.matches, k = snap ? 1 : 1 - Math.exp(-dt * 12), dt2 = Math.min(dt, 1 / 30); last = now;   // dt2: after a hitch, carry on instead of jumping ahead
+    if (!held) intro = snap ? 1 : Math.min(1, intro + dt2 / 0.9); p = snap ? pGoal : toward(p, pGoal, dt2 / 1.5);
+    if (old) { sweep = snap ? 1 : Math.min(1, sweep + dt2 / (want === id ? 1.15 : 0.4)); if (sweep === 1) { old = null; start(); } }
     stage.classList.toggle('scanning', !!old);
     const was = pivot && s < 0.99 && p === pGoal && !old ? spot() : null;
     yaw += (yawGoal - yaw) * k; tilt += (tiltGoal - tilt) * k;
     if (was) { place(M, def, yaw, tilt); const is = spot(), dx = is[0] - was[0], dy = is[1] - was[1]; ox += dx; oy += dy; oxGoal += dx; oyGoal += dy; }
     s += (sGoal - s) * k; ox += (oxGoal - ox) * k; oy += (oyGoal - oy) * k;
     draw();
-    const busy = p !== pGoal || intro < 1 || old || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(sGoal - s) > 0.0004 || Math.abs(oxGoal - ox) + Math.abs(oyGoal - oy) > 0.05;
+    const busy = p !== pGoal || !held && intro < 1 || old || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(sGoal - s) > 0.0004 || Math.abs(oxGoal - ox) + Math.abs(oyGoal - oy) > 0.05;
     if (busy) invalidate(); else last = 0;
   }
   function invalidate() { if (!raf && W > 1) raf = requestAnimationFrame(frame); }
@@ -346,23 +349,47 @@ export async function mount(el) {
 
   const line = document.createElement('i'); line.className = 'mv-scan'; line.setAttribute('aria-hidden', 'true'); stage.append(line);
   new ResizeObserver(size).observe(stage); size();
-  el.classList.add('live'); sync();                    // the canvas takes over from the line drawing in the same pose
-  el.querySelectorAll('.mv-tabs').forEach(pillTabs);
-  // Get the other models ready while nothing else is going on. Drawing a part for the first time is slow, so each one is
-  // drawn once, one pixel wide, just before the normal picture. That way the first switch is as smooth as the later ones.
+  // Drawing a part for the first time is slow, so each one is drawn once, one pixel wide, before it is needed: all at once
+  // behind the loading screen, after that only while nothing else is going on.
+  let rush = true;
   const idle = () => new Promise(r => (window.requestIdleCallback || (f => setTimeout(f, 50)))(r));
   async function warm(m, def) {
-    await Promise.all(m.pictures);
+    await Promise.all(m.pictures); let t0 = performance.now();
     for (const q of m.parts) {
-      do await idle(); while (raf || old || W < 2 || document.hidden && await new Promise(r => setTimeout(r, 500, true)));
-      if (m === M) return;
+      if (rush) { if (performance.now() - t0 > 12) { await breathe(); t0 = performance.now(); } }
+      else do await idle(); while (raf || old || W < 2 || document.hidden && await new Promise(r => setTimeout(r, 500, true)));
+      if (m === M && !held) return;
       m.parts.forEach(o => { o.grp.visible = o === q; }); m.ghosts.forEach(g => { g.visible = true; }); m.fill.copy(ALL); m.reach.copy(ALL); m.rest.copy(ALL);
       place(m, def, def.yaw, 0); renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
       m.spin.visible = true; renderer.render(scene, cam); m.spin.visible = false;
       renderer.setScissorTest(false); m.parts.forEach(o => { o.grp.visible = true; }); draw();
     }
   }
-  if (tabs.length) setTimeout(async () => { for (const n of order) if (n !== id) try { await idle(); await warm(await fetchModel(n), MODELS[n]); } catch (e) { /* loads again when its tab is chosen */ } }, 1200);
+  // The graphics card works behind our back: wait until it has really finished.
+  const gl = renderer.getContext();
+  async function settled() {
+    const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); const end = performance.now() + 4000;
+    while (f && performance.now() < end) { const r = gl.clientWaitSync(f, 0, 0); if (r === gl.ALREADY_SIGNALED || r === gl.CONDITION_SATISFIED || r === gl.WAIT_FAILED) break; await new Promise(r => setTimeout(r, 16)); }
+    gl.deleteSync(f);
+  }
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  await warm(M, def); el.mvLoad = 0.8;
+  for (const t of [0.5, 1, 0]) { intro = t; draw(); await settled(); }          // half filled in, finished, and back to lines
+  el.mvLoad = tabs.length ? 0.85 : 1;
+  const others = (async () => { for (const n of order) if (n !== id) try { await warm(await fetchModel(n), MODELS[n]); if (held) { draw(); await settled(); el.mvLoad += 0.07; } } catch (e) { /* loads again when its tab is chosen */ } })();
+  if (tabs.length) await Promise.race([others, pause(2500)]);                    // the other models too, if that does not take long
+  rush = false; el.mvLoad = 1; draw();
+  el.classList.add('live'); sync();                    // the canvas takes over from the line drawing in the same pose
+  el.querySelectorAll('.mv-tabs').forEach(pillTabs);
   // Used only by tools/ to export the line drawings and stills: el.mvSnap(0) = lines, el.mvSnap(1) = finished.
   el.mvSnap = t => { cancelAnimationFrame(raf); raf = 0; intro = t; yaw = def.yaw; draw(); return canvas.toDataURL('image/png'); };
+  // Uncovering the page is heavy work too: start once the page has run smoothly for a quarter second (or after 1.2 s at the latest).
+  return () => {
+    let t0 = performance.now(), before = t0, calm = 0;
+    const look = t => {
+      calm = t - before < 28 ? calm + t - before : 0; before = t; if (calm < 250 && t - t0 < 1200) return requestAnimationFrame(look);
+      if (held) { held = false; start(); invalidate(); }
+    };
+    requestAnimationFrame(look);
+  };
 }

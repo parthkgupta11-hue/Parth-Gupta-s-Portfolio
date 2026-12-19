@@ -3,7 +3,7 @@
 // and .mv-tabs, one viewer switches between several models. Nothing is drawn unless something is moving.
 import * as THREE from './vendor/three.module.min.js';
 
-const VERSION = '4';                                   // bump when a .bin/.json/texture changes, so browsers never mix old and new files
+const VERSION = '5';                                   // bump when a .bin/.json/texture changes, so browsers never mix old and new files
 const reduced = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(pointer: coarse)');
 const MODELS = { fire: { yaw: -0.62, el: 0.36 }, arm: { yaw: 0.6, el: 0.22 }, manu: { yaw: 0.5, el: 0.5 } };   // resting view, radians
 const MAX_ZOOM = 10;
@@ -50,31 +50,39 @@ function wooden(mat) {
 }
 
 // ---------- model file -> parts ----------
-async function loadModel(id, clip, onTexture) {
+// Each model has three clipping planes: solid parts show on one side of `fill`, pale lines on the other side (`rest`), and
+// nothing shows beyond `reach`. Moving them draws a model in, fills it, or wipes it away.
+const breathe = () => window.scheduler && scheduler.yield ? scheduler.yield() : new Promise(r => setTimeout(r));
+async function loadModel(id, onTexture) {
+  const fill = new THREE.Plane(), rest = new THREE.Plane(), reach = new THREE.Plane();
   const get = ext => fetch(`${id}.${ext}?v=${VERSION}`).then(r => { if (!r.ok) throw new Error(`${id}.${ext}: ${r.status}`); return r; });
   const [meta, buf] = await Promise.all([get('json').then(r => r.json()), get('bin').then(r => r.arrayBuffer())]);
-  const base = { flatShading: true, clippingPlanes: [clip], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+  const base = { flatShading: true, clippingPlanes: [fill], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
   const solid = rimmed(new THREE.MeshStandardMaterial({ ...base, vertexColors: true, roughness: 0.48 }));
   const wood = wooden(new THREE.MeshStandardMaterial({ ...base, vertexColors: true, roughness: 0.78 }));
   const glass = new THREE.MeshStandardMaterial({ ...base, color: 0xaab8c8, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false });
   const green = new THREE.MeshStandardMaterial({ ...base, color: 0x0d3821, roughness: 0.6 });
   // Depth only: while the model is just lines, this hides the edges that are behind something.
-  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  const edge = new THREE.LineBasicMaterial({ color: 0x3a3a3a, transparent: true });
+  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, clippingPlanes: [reach], polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const edge = new THREE.LineBasicMaterial({ color: 0x3a3a3a, clippingPlanes: [fill] }), pale = new THREE.LineBasicMaterial({ color: 0xd4d4d4, clippingPlanes: [rest, reach] });
   const loader = new THREE.TextureLoader();
-  const rig = new THREE.Group(), parts = [], ghosts = [];
+  const rig = new THREE.Group(), parts = [], ghosts = [], pictures = [];    // ghosts: only drawn while some of the model is just lines
+  const lines = (grp, g, angle) => { const e = new THREE.EdgesGeometry(g, angle), l = new THREE.LineSegments(e, pale); grp.add(new THREE.LineSegments(e, edge), l); ghosts.push(l); };
   const ghost = (grp, g) => { const m = new THREE.Mesh(g, depth); m.renderOrder = -1; grp.add(m); ghosts.push(m); };
 
+  let t0 = performance.now();
   for (const p of meta.parts) {
+    if (performance.now() - t0 > 8) { await breathe(); t0 = performance.now(); }    // build in short slices so the page never freezes
     const grp = new THREE.Group(); let lo, hi;
     if (p.bd) {                                        // flat PCB: box + textured faces
       const b = p.bd, w = b.x1 - b.x0, dd = b.z1 - b.z0, t = b.y1 - b.y0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
       const g = new THREE.BoxGeometry(w, t * 0.98, dd); g.translate(cx, (b.y0 + b.y1) / 2, cz);
-      grp.add(new THREE.Mesh(g, b.col ? Object.assign(green.clone(), { color: new THREE.Color(b.col) }) : green), new THREE.LineSegments(new THREE.EdgesGeometry(g), edge)); ghost(grp, g);
+      grp.add(new THREE.Mesh(g, b.col ? Object.assign(green.clone(), { color: new THREE.Color(b.col) }) : green)); lines(grp, g); ghost(grp, g);
       for (const [file, s] of [[b.tex, 1], [b.bot, -1]]) {
         const pg = new THREE.PlaneGeometry(w, dd); pg.rotateX(-Math.PI / 2 * s);
-        const tex = loader.load(`${file}?v=${VERSION}`, onTexture); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-        const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, clippingPlanes: [clip] });
+        let done; pictures.push(new Promise(r => { done = r; }));
+        const tex = loader.load(`${file}?v=${VERSION}`, () => { done(); onTexture(); }, undefined, done); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+        const mt = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, clippingPlanes: [fill] });
         const pl = new THREE.Mesh(pg, mt); pl.position.set(cx, s > 0 ? b.y1 + 0.002 : b.y0 - 0.002, cz);
         if (s < 0) { pl.scale.x = -1; mt.side = THREE.DoubleSide; }
         grp.add(pl);
@@ -91,7 +99,7 @@ async function loadModel(id, clip, onTexture) {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, p.io, p.nt * 3), 1));
       grp.add(new THREE.Mesh(g, p.g ? glass : p.w ? wood : solid));
-      if (p.big || p.g) grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 32), edge));
+      if (p.big || p.g) lines(grp, g, 32);
       if (!p.g) ghost(grp, g);
       lo = p.c.map((c, k) => c - p.h[k]); hi = p.c.map((c, k) => c + p.h[k]);
     }
@@ -119,7 +127,8 @@ async function loadModel(id, clip, onTexture) {
     const r = Math.max(...[b.min.x, b.max.x].flatMap(x => [b.min.z, b.max.z].map(z => Math.hypot(x - c.x, z - c.z))));
     return { c, r, h: b.max.y - b.min.y };
   });
-  return { meta, rig, parts, ghosts, edge, fit, top: bb[0].max.y, bottom: bb[0].min.y };
+  const spin = new THREE.Group(); spin.add(rig); spin.visible = false;
+  return { meta, rig, spin, parts, ghosts, pictures, fill, rest, reach, fit, top: bb[0].max.y, bottom: bb[0].min.y };
 }
 
 // ---------- explode path ----------
@@ -147,6 +156,26 @@ function swapText(el, text) {
   }, 150);
 }
 
+// Stretchy pill: the light pill reaches for the chosen tab with its front edge, then pulls its back edge after it. It is a
+// light copy of the whole row, cut to the pill's shape, so the text is always readable on both sides of the edge.
+function pillTabs(bar) {
+  const tabs = [...bar.querySelectorAll('button')], pill = document.createElement('div'); pill.className = 'mv-pill'; pill.setAttribute('aria-hidden', 'true');
+  tabs.forEach(t => { const c = document.createElement('span'); c.textContent = t.textContent; pill.append(c); }); bar.append(pill); bar.classList.add('live');
+  const on = () => tabs.find(t => t.getAttribute('aria-pressed') === 'true'); let at = tabs.indexOf(on());
+  function set(jump) {
+    const t = on(), i = tabs.indexOf(t); if (!t.offsetWidth) return;
+    bar.dataset.to = jump ? '' : i > at ? 'right' : 'left';
+    pill.style.setProperty('--l', t.offsetLeft + 'px'); pill.style.setProperty('--r', bar.clientWidth - t.offsetLeft - t.offsetWidth + 'px');
+    if (!jump && i !== at && !reduced.matches && pill.animate) pill.animate({ '--v': ['4px', `${5 + Math.min(2, Math.abs(i - at)) * 2}px`, '4px'] }, { duration: 480, easing: 'ease-in-out' });
+    at = i;
+  }
+  new MutationObserver(() => set(false)).observe(bar, { attributes: true, attributeFilter: ['aria-pressed'], subtree: true });
+  new ResizeObserver(() => set(true)).observe(bar); set(true);
+  bar.addEventListener('pointermove', e => {           // you can also drag the pill along
+    if (!(e.buttons & 1)) return; const t = tabs.find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right; }); if (t && t !== on()) t.click();
+  });
+}
+
 const FOV = 28, TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 
 // ---------- one viewer ----------
@@ -155,17 +184,16 @@ export async function mount(el) {
   const canvas = document.createElement('canvas'); canvas.setAttribute('aria-hidden', 'true');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });   // throws without WebGL: the caller shows a still
   renderer.setClearColor(0x000000, 0); renderer.localClippingEnabled = true;
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120), spin = new THREE.Group(); scene.add(spin);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120); renderer.autoClear = false;
   scene.add(new THREE.HemisphereLight(0xe6ebff, 0x2a2a30, 1.25));
   for (const [c, i, ...p] of [[0xfff4ea, 2.7, 5, 8, 6], [0xcfdcff, 2.2, -6, 3, -6], [0xb4c4ff, 0.9, -5, 2, 5]]) { const l = new THREE.DirectionalLight(c, i); l.position.set(...p); scene.add(l); }
 
-  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), -1e3), cache = {};
-  const fetchModel = id => cache[id] || (cache[id] = loadModel(id, clip, () => invalidate()).catch(e => { delete cache[id]; throw e; }));
+  const cache = {}, ready = {};
+  const fetchModel = id => cache[id] || (cache[id] = loadModel(id, () => invalidate()).then(m => { scene.add(m.spin); return ready[id] = m; }, e => { delete cache[id]; throw e; }));
   let raf = 0, id = el.dataset.model, def = MODELS[id], M = await fetchModel(id);
-  spin.add(M.rig);
 
-  // p: 0 together, 1 apart. vis: 0 gone, about 0.3 lines only, 1 finished. s = 1 / zoom, ox/oy = what the view is centred on (px).
-  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = yaw, tilt = 0, tiltGoal = 0, vis = 0.3, next = null, dir = 1, first = true, last = 0, W = 1, H = 1;
+  // p: 0 together, 1 apart. intro: 0 lines only, 1 filled in. old: the model being wiped away, sweep: how far. s = 1 / zoom, ox/oy = what the view is centred on (px).
+  let p = 0, pGoal = 0, yaw = def.yaw, yawGoal = yaw, tilt = 0, tiltGoal = 0, intro = 0, want = id, old = null, sweep = 0, dir = 1, last = 0, W = 1, H = 1;
   let s = 1, sGoal = 1, ox = 0, oy = 0, oxGoal = 0, oyGoal = 0, pivot = null;
   const look = new THREE.Vector3(), v = new THREE.Vector3(), ray = new THREE.Raycaster();
 
@@ -194,34 +222,31 @@ export async function mount(el) {
   function grab() {                                    // zoomed in, the model turns around whatever is in the middle of the view
     if (sGoal > 0.9) { pivot = null; return; }
     ray.setFromCamera({ x: 0, y: 0 }, cam); const hit = ray.intersectObject(M.rig, true).find(h => h.object.isMesh && h.object.visible);
-    if (hit) pivot = spin.worldToLocal(hit.point.clone()); else if (!pivot) pivot = null;
+    if (hit) pivot = M.spin.worldToLocal(hit.point.clone()); else if (!pivot) pivot = null;
   }
-  const spot = () => { v.copy(pivot).applyMatrix4(spin.matrixWorld).project(cam); return [v.x * W * s / 2, -v.y * H * s / 2]; };
+  const spot = () => { v.copy(pivot).applyMatrix4(M.spin.matrixWorld).project(cam); return [v.x * W * s / 2, -v.y * H * s / 2]; };
 
   // ----- actions -----
-  const hint = () => !pGoal ? 'Drag to turn it.' : touch.matches ? 'Drag to turn, pinch to zoom, two fingers to move.' : 'Drag to turn, scroll to zoom, right-drag to move.';
+  const hint = () => touch.matches ? 'Drag to turn, pinch to zoom, two fingers to move.' : 'Drag to turn, scroll to zoom, right-drag to move.';
   function sync() { swapText(btnText, pGoal ? 'Put it together' : 'Take it apart'); swapText(note, hint()); }
-  btn.addEventListener('click', () => { if (next) return; pGoal = pGoal ? 0 : 1; reset(false); sync(); invalidate(); });
+  btn.addEventListener('click', () => { pGoal = pGoal ? 0 : 1; reset(false); sync(); invalidate(); });
   const turn = (a, b = 0) => { yawGoal += a; tiltGoal = Math.min(1.5 - def.el, Math.max(-0.45 - def.el, tiltGoal + b)); bound(); invalidate(); };
 
-  // Tabs: the model on screen un-draws itself while its parts come together, and the next one draws itself in.
-  const tabs = [...el.querySelectorAll('.mv-tabs button')], link = el.querySelector('.mv-link');
-  function mark(t) {
-    tabs.forEach(b => b.setAttribute('aria-pressed', String(b === t)));
-    const bar = t.parentElement; bar.style.setProperty('--x', t.offsetLeft + 'px'); bar.style.setProperty('--y', t.offsetTop + 'px'); bar.style.setProperty('--w', t.offsetWidth + 'px'); bar.style.setProperty('--h', t.offsetHeight + 'px');
-  }
+  // Tabs: a scan line sweeps the way the pill moves. Ahead of it the old model turns back into a drawing, behind it the new
+  // one is drawn and filled in. Picking another tab meanwhile hurries the sweep along and goes there next.
+  const tabs = [...el.querySelectorAll('.mv-tabs button')], link = el.querySelector('.mv-link'), order = tabs.map(b => b.dataset.model);
   function show(t) {
-    const to = t.dataset.model, now = next || id; if (to === now) return;
-    const order = tabs.map(b => b.dataset.model); dir = order.indexOf(to) > order.indexOf(now) ? 1 : -1;
-    mark(t); stage.setAttribute('aria-label', t.dataset.label); if (link) { link.href = t.dataset.href; swapText(link.querySelector('.t-text-swap'), t.dataset.link); }
-    next = to === id ? null : to; first = false; pGoal = 0; reset(false); sync(); invalidate();
-    if (next) fetchModel(next).then(() => invalidate(), () => { if (next === to) { next = null; mark(tabs.find(b => b.dataset.model === id)); note.textContent = 'That model did not load. Check your connection and try again.'; invalidate(); } });
+    const to = t.dataset.model; if (to === want) return; want = to;
+    tabs.forEach(b => b.setAttribute('aria-pressed', String(b === t)));
+    stage.setAttribute('aria-label', t.dataset.label); if (link) { link.href = t.dataset.href; swapText(link.querySelector('.t-text-swap'), t.dataset.link); }
+    fetchModel(to).then(start, () => { if (want !== to) return; want = id; tabs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.model === id))); note.textContent = 'That model did not load. Check your connection and try again.'; });
+  }
+  function start() {
+    if (old || want === id || !ready[want]) return;
+    dir = order.indexOf(want) > order.indexOf(id) ? 1 : -1; old = { M, def, yaw, tilt }; intro = 1; sweep = 0;
+    id = want; M = ready[id]; def = MODELS[id]; yaw = yawGoal = def.yaw; tilt = tiltGoal = 0; reset(false); invalidate();
   }
   tabs.forEach(t => { t.disabled = false; t.addEventListener('click', () => show(t)); t.addEventListener('pointerenter', () => fetchModel(t.dataset.model).catch(() => {}), { once: true }); });
-  function swapModel() {
-    const ready = cache[next]; if (!ready) return; const want = next;
-    ready.then(N => { if (next !== want || vis > 0) return; spin.remove(M.rig); M = N; id = want; def = MODELS[id]; spin.add(M.rig); next = null; p = pGoal; tilt = tiltGoal = 0; yawGoal = def.yaw; yaw = def.yaw + dir * 0.7; pivot = null; last = 0; invalidate(); });
-  }
 
   // ----- input -----
   stage.addEventListener('keydown', e => {
@@ -230,11 +255,11 @@ export async function mount(el) {
     else if (k === '+' || k === '=') zoomBy(1.6); else if (k === '-') zoomBy(1 / 1.6); else if (k === '0') reset(true); else return;
     e.preventDefault();
   });
-  const fingers = new Map(); let mode = null, pinch = null, engaged = false;
+  const fingers = new Map(); let mode = null, pinch = null;
   const two = () => { const [a, b] = [...fingers.values()], r = stage.getBoundingClientRect(); return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left - W / 2, y: (a.y + b.y) / 2 - r.top - H / 2 }; };
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('.mv-tools')) return;
-    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); engaged = true; stage.classList.add('dragging');
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); stage.classList.add('dragging');
     if (fingers.size === 2) { mode = 'pinch'; pinch = two(); } else if (fingers.size === 1) { mode = e.button === 2 || e.button === 1 || e.shiftKey ? 'pan' : 'turn'; if (e.button === 1) e.preventDefault(); if (mode === 'turn') grab(); }
   });
   stage.addEventListener('pointermove', e => {
@@ -248,19 +273,18 @@ export async function mount(el) {
   stage.addEventListener('contextmenu', e => e.preventDefault());
   stage.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });   // two fingers: ours, one finger up/down: the page's
   stage.addEventListener('dblclick', e => { if (!e.target.closest('.mv-tools')) zoomBy(2.2, ...fromCentre(e)); });
-  // The wheel zooms once the model is apart or has been clicked. It never traps the page: scrolling down with nothing left to
-  // zoom out of scrolls on, and a page scroll that happens to pass over the model is left alone.
+  // The wheel zooms whenever the mouse is on the model. It never traps the page: scrolling down with nothing left to zoom
+  // out of scrolls on, and a page scroll that happens to pass over the model is left alone.
   let pageMoved = -1e9, wheeled = -1e9; addEventListener('scroll', () => { pageMoved = performance.now(); }, { passive: true });
-  stage.addEventListener('pointerleave', () => { if (!fingers.size) engaged = false; });
   stage.addEventListener('wheel', e => {
     const now = performance.now(), mine = now - wheeled < 300;
-    if (!e.ctrlKey) { if (!(pGoal || engaged || sGoal < 0.99) || (!mine && now - pageMoved < 250)) return; if (e.deltaY > 0 && sGoal > 0.999) return; }
+    if (!e.ctrlKey) { if (!mine && now - pageMoved < 250) return; if (e.deltaY > 0 && sGoal > 0.999) return; }
     e.preventDefault(); wheeled = now; const d = e.deltaY * (e.deltaMode === 1 ? 16 : 1) * (e.ctrlKey ? 4 : 1); zoomBy(Math.exp(-Math.max(-240, Math.min(240, d)) * 0.0022), ...fromCentre(e));
   }, { passive: false });
 
   // ----- drawing -----
-  const dist = (h, r, fv, fh) => Math.max(h / (2 * TAN * fv), r / (TAN * (W / H) * fh));
-  function place() {
+  const dist = (h, r, fv, fh) => Math.max(h / (2 * TAN * fv), r / (TAN * Math.min(1, W / H) * fh));   // as in a square, like the still pictures
+  function place(M, def, yaw, tilt) {
     M.parts.forEach(q => {
       const pos = q.grp.position;
       if (q.pi < 0) return offsetOf(q, progress(q, p), pos);
@@ -268,49 +292,73 @@ export async function mount(el) {
       offsetOf(par, progress(par, p), pos).addScaledVector(q.x, ease(clamp01((p - (q.o >= 0 ? q.o : 0.02)) / 0.4)));
     });
     const [a, b] = M.fit, e = ease(clamp01(p * 1.15)), el = def.el + tilt;
-    M.rig.position.set(-lerp(a.c.x, b.c.x, e), 0, -lerp(a.c.z, b.c.z, e)); spin.rotation.y = yaw; spin.updateMatrixWorld(true);
+    M.rig.position.set(-lerp(a.c.x, b.c.x, e), 0, -lerp(a.c.z, b.c.z, e)); M.spin.rotation.y = yaw; M.spin.updateMatrixWorld(true);
     look.set(0, lerp(a.c.y, b.c.y, e), 0);
     const R = lerp(dist(a.h, a.r, 0.8, 0.94), dist(b.h * Math.cos(def.el) + 2 * b.r * Math.sin(def.el), b.r, 0.95, 1.1), e);
-    cam.position.set(0, look.y + R * Math.sin(el), R * Math.cos(el)); cam.lookAt(look); cam.updateMatrixWorld();
+    cam.position.set(0, look.y + R * Math.sin(el), R * Math.cos(el)); cam.lookAt(look);
+    cam.setViewOffset(W, H, W / 2 + ox - W * s / 2, H / 2 + oy - H * s / 2, W * s, H * s); cam.updateMatrixWorld();
   }
-  const slide = () => first ? 0 : (1 - ease(clamp01(vis / 0.45))) * W * 0.1 * (next ? dir : -dir);
-  function render() {
-    cam.setViewOffset(W, H, W / 2 + ox + slide() - W * s / 2, H / 2 + oy - H * s / 2, W * s, H * s);
-    M.edge.opacity = first ? 1 : clamp01(vis / 0.25);
-    renderer.render(scene, cam);
+  const ALL = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e3), cut = new THREE.Plane();
+  // The vertical plane you see edge-on at screen position x (-1 left, 1 right), keeping its right (side 1) or left (-1).
+  function wall(x, side, out) {
+    v.set(side, 0, side * (2 * ox / W + x * s) * TAN * W / H).transformDirection(cam.matrixWorld); return out.setFromNormalAndCoplanarPoint(v, cam.position);
   }
-  const LIGHT = new THREE.Color(0xd4d4d4), DARK = new THREE.Color(0x3a3a3a);
-  function setFill(t) {                                // 0 = lines only, 1 = finished
-    const top = M.top + p * (M.fit[1].c.y + M.fit[1].h);
-    clip.constant = t >= 1 ? 1e3 : lerp(M.bottom - 0.02, top + 0.05, t);
-    M.edge.color.lerpColors(LIGHT, DARK, clamp01((t - 0.55) / 0.45)); M.ghosts.forEach(g => { g.visible = t < 1; });
+  function paint(M, bare) { M.rest.copy(M.fill).negate(); M.ghosts.forEach(g => { g.visible = bare; }); M.spin.visible = true; renderer.render(scene, cam); M.spin.visible = false; }
+  const BAND = 0.3, inOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function draw() {
+    renderer.clear();
+    if (!old) {
+      place(M, def, yaw, tilt); M.reach.copy(ALL);
+      M.fill.copy(ALL); if (intro < 1) M.fill.constant = lerp(M.bottom - 0.02, M.top + 0.05, easeOut(intro));
+      return paint(M, intro < 1);
+    }
+    const t = inOut(sweep), x = dir * lerp(-1 - BAND, 1 + BAND, t);
+    place(old.M, old.def, old.yaw + dir * 0.9 * t, old.tilt); wall(x, dir, old.M.reach); wall(x + dir * BAND, dir, old.M.fill); paint(old.M, true);
+    renderer.clearDepth();
+    place(M, def, yaw - dir * 0.9 * (1 - t), tilt); wall(x, -dir, M.reach); wall(x - dir * BAND, -dir, M.fill); paint(M, true);
+    line.style.transform = `translateX(${((x + 1) / 2 * W).toFixed(1)}px)`;
   }
-  const fill = () => easeOut(clamp01((vis - 0.3) / 0.7));
   const toward = (x, goal, step) => x < goal ? Math.min(goal, x + step) : Math.max(goal, x - step);
   function frame(now) {
     raf = 0; const dt = last ? Math.min(0.25, (now - last) / 1000) : 1 / 60, snap = reduced.matches, k = snap ? 1 : 1 - Math.exp(-dt * 12); last = now;
-    vis = snap ? (next ? 0 : 1) : toward(vis, next ? 0 : 1, dt / (next ? 0.45 : 1.25));
-    p = snap ? pGoal : toward(p, pGoal, dt / (next ? 0.4 : 1.5));
-    const was = pivot && s < 0.99 && p === pGoal ? spot() : null;
-    yaw += (yawGoal - yaw) * k; tilt += (tiltGoal - tilt) * k; place();
-    if (was) { const is = spot(), dx = is[0] - was[0], dy = is[1] - was[1]; ox += dx; oy += dy; oxGoal += dx; oyGoal += dy; }
+    intro = snap ? 1 : Math.min(1, intro + dt / 0.9); p = snap ? pGoal : toward(p, pGoal, dt / 1.5);
+    if (old) { sweep = snap ? 1 : Math.min(1, sweep + dt / (want === id ? 1.15 : 0.4)); if (sweep === 1) { old = null; start(); } }
+    stage.classList.toggle('scanning', !!old);
+    const was = pivot && s < 0.99 && p === pGoal && !old ? spot() : null;
+    yaw += (yawGoal - yaw) * k; tilt += (tiltGoal - tilt) * k;
+    if (was) { place(M, def, yaw, tilt); const is = spot(), dx = is[0] - was[0], dy = is[1] - was[1]; ox += dx; oy += dy; oxGoal += dx; oyGoal += dy; }
     s += (sGoal - s) * k; ox += (oxGoal - ox) * k; oy += (oyGoal - oy) * k;
-    setFill(vis >= 1 ? 1 : fill()); render();
-    if (next && vis === 0) swapModel();
-    const busy = p !== pGoal || (next ? vis > 0 : vis < 1) || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(sGoal - s) > 0.0004 || Math.abs(oxGoal - ox) + Math.abs(oyGoal - oy) > 0.05;
+    draw();
+    const busy = p !== pGoal || intro < 1 || old || Math.abs(yawGoal - yaw) + Math.abs(tiltGoal - tilt) + Math.abs(sGoal - s) > 0.0004 || Math.abs(oxGoal - ox) + Math.abs(oyGoal - oy) > 0.05;
     if (busy) invalidate(); else last = 0;
   }
   function invalidate() { if (!raf && W > 1) raf = requestAnimationFrame(frame); }
   function size() {
     const r = stage.getBoundingClientRect(); if (r.width < 2) return;
     W = r.width; H = r.height; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
-    cam.aspect = W / H; if (tabs.length) mark(tabs.find(b => b.getAttribute('aria-pressed') === 'true')); place(); render(); invalidate();
+    cam.aspect = W / H; draw(); invalidate();
   }
   canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); el.classList.remove('live'); el.classList.add('is-still'); });
 
-  setFill(0); new ResizeObserver(size).observe(stage); size();
+  const line = document.createElement('i'); line.className = 'mv-scan'; line.setAttribute('aria-hidden', 'true'); stage.append(line);
+  new ResizeObserver(size).observe(stage); size();
   el.classList.add('live'); sync();                    // the canvas takes over from the line drawing in the same pose
-  if (tabs.length) (window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => setTimeout(() => tabs.forEach(t => fetchModel(t.dataset.model).catch(() => {})), 1500));
+  el.querySelectorAll('.mv-tabs').forEach(pillTabs);
+  // Get the other models ready while nothing else is going on. Drawing a part for the first time is slow, so each one is
+  // drawn once, one pixel wide, just before the normal picture. That way the first switch is as smooth as the later ones.
+  const idle = () => new Promise(r => (window.requestIdleCallback || (f => setTimeout(f, 50)))(r));
+  async function warm(m, def) {
+    await Promise.all(m.pictures);
+    for (const q of m.parts) {
+      do await idle(); while (raf || old || W < 2 || document.hidden && await new Promise(r => setTimeout(r, 500, true)));
+      if (m === M) return;
+      m.parts.forEach(o => { o.grp.visible = o === q; }); m.ghosts.forEach(g => { g.visible = true; }); m.fill.copy(ALL); m.reach.copy(ALL); m.rest.copy(ALL);
+      place(m, def, def.yaw, 0); renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
+      m.spin.visible = true; renderer.render(scene, cam); m.spin.visible = false;
+      renderer.setScissorTest(false); m.parts.forEach(o => { o.grp.visible = true; }); draw();
+    }
+  }
+  if (tabs.length) setTimeout(async () => { for (const n of order) if (n !== id) try { await idle(); await warm(await fetchModel(n), MODELS[n]); } catch (e) { /* loads again when its tab is chosen */ } }, 1200);
   // Used only by tools/ to export the line drawings and stills: el.mvSnap(0) = lines, el.mvSnap(1) = finished.
-  el.mvSnap = t => { cancelAnimationFrame(raf); raf = 0; vis = 1; yaw = def.yaw; place(); setFill(t); render(); return canvas.toDataURL('image/png'); };
+  el.mvSnap = t => { cancelAnimationFrame(raf); raf = 0; intro = t; yaw = def.yaw; draw(); return canvas.toDataURL('image/png'); };
 }

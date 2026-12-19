@@ -104,7 +104,7 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (min-width: 900px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 2rem; min-height: calc(100svh - var(--nav-h)); padding-block: 1.5rem; }
   .hero h1 { font-size: clamp(3.2rem, 5.3vw, 4.9rem); }
-  .hero .mv { width: min(100%, calc(100svh - var(--nav-h) - 11rem)); min-width: 24rem; justify-self: center; }
+  .hero .mv-stage { aspect-ratio: auto; height: clamp(20rem, calc(100svh - var(--nav-h) - 11rem), 38rem); }
 }
 
 /* TAKE-APART VIEWER (arm.js). The line drawing is a plain image, so something is on screen before any 3D loads. */
@@ -112,12 +112,12 @@ html { -webkit-tap-highlight-color: transparent; }
 .mv-stage { position: relative; aspect-ratio: 1; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; }
 .mv-stage.dragging { cursor: grabbing; }
 .mv-stage > img, .mv-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mv-stage > img { object-fit: contain; }
 .mv-stage > canvas { visibility: hidden; }
 .mv.live .mv-stage > canvas { visibility: visible; }
 .mv.live .mv-stage > img { visibility: hidden; }
 .mv.is-still .mv-stage { cursor: default; touch-action: auto; }
 .mv:not(.live) .mv-toggle, .mv.is-still .mv-note { visibility: hidden; }
-.mv:not(.live) .mv-tabs button[aria-pressed="true"] { background: var(--fg); }
 @media (prefers-reduced-motion: no-preference) {
   .mv-stage > img { animation: plot 0.7s cubic-bezier(0.3, 0, 0.2, 1) backwards; }
   .mv.is-still .mv-stage > img { animation: none; }
@@ -133,20 +133,32 @@ html { -webkit-tap-highlight-color: transparent; }
 .mv.live .mv-tools { visibility: visible; }
 .mv-tools button, .w-bar button { min-height: 44px; min-width: 44px; padding: 0; display: inline-grid; place-items: center; color: var(--fg); background: var(--bg); border: 2px solid var(--line); cursor: pointer; transition: scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
 .mv-tools button[hidden] { display: none; }
+@media (pointer: fine) { .mv-tools button:not(:first-child) { display: none; } }   /* a mouse has its wheel */
+.mv-scan { position: absolute; left: 0; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--hi); opacity: 0; pointer-events: none; transition: opacity 0.2s linear; }
+.scanning .mv-scan { opacity: 1; }
 :is(.mv-tools, .w-bar) svg { width: 20px; height: 20px; }
-:is(.mv-tools, .w-bar, .mv-tabs) button:active { scale: 0.97; transition-duration: 80ms; }
+:is(.mv-tools, .w-bar) button:active { scale: 0.97; transition-duration: 80ms; }
 @media (hover: hover) { :is(.mv-tools, .w-bar) button:hover { background: var(--fg); color: var(--bg); } }
 
-/* Model tabs: the light block slides to the chosen one (after "tabs sliding", transitions.dev) */
-.mv-tabs { position: relative; display: flex; border: var(--bw) solid var(--line); }
-.mv-tabs::before { content: ""; position: absolute; left: 0; top: 0; width: var(--w, 0); height: var(--h, 0); transform: translate(var(--x, 0), var(--y, 0)); background: var(--fg); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
-.mv-tabs button { position: relative; min-height: 46px; flex: 1 1 auto; padding: 0 0.9rem; border: 0; background: none; color: var(--fg); font: 700 0.95rem var(--sans); white-space: nowrap; cursor: pointer; transition: color 0.2s linear, scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
-.mv-tabs button[aria-pressed="true"] { color: var(--bg); }
+/* Model tabs: a stretchy pill. Its front edge moves quickly and its back edge follows, so it stretches and snaps back. */
+@property --l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --v { syntax: "<length>"; inherits: false; initial-value: 4px; }
+.mv-tabs { position: relative; display: flex; padding: 4px; border: var(--bw) solid var(--line); border-radius: 999px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.mv-tabs button, .mv-pill span { flex: 1 1 auto; min-height: 44px; padding: 0 1rem; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 999px; background: none; color: var(--fg); font: 700 0.95rem var(--sans); white-space: nowrap; }
+.mv-tabs button { cursor: pointer; }
+.mv-tabs:not(.live) button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.mv-pill { position: absolute; inset: 0; padding: 4px; display: flex; background: var(--fg); pointer-events: none; clip-path: inset(var(--v) var(--r) var(--v) var(--l) round 999px); }
+.mv-pill span { color: var(--bg); }
+.mv-tabs[data-to="right"] .mv-pill { transition: --r 0.26s cubic-bezier(0.3, 0.7, 0.2, 1), --l 0.52s cubic-bezier(0.6, 0, 0.2, 1.12); }
+.mv-tabs[data-to="left"] .mv-pill { transition: --l 0.26s cubic-bezier(0.3, 0.7, 0.2, 1), --r 0.52s cubic-bezier(0.6, 0, 0.2, 1.12); }
 .mv-link { justify-self: end; font-weight: 700; color: var(--fg); text-underline-offset: 0.25em; min-height: 44px; display: inline-flex; align-items: center; }
 .hero .mv-bar { grid-template-columns: auto minmax(0, 1fr); gap: 0.35rem 1.25rem; padding-top: 0.75rem; }
 .hero .mv-tabs { justify-self: end; }
-@media (max-width: 1180px) { .hero .mv-bar { gap: 0.9rem 1rem; } .hero .mv-tabs { order: -2; grid-column: 1 / -1; justify-self: stretch; } .hero .mv-link { order: -1; justify-self: end; text-align: right; } .hero .mv-note { grid-column: 1 / -1; min-height: 2.9em; } .hero .mv-toggle { order: -1; } }
-@media (max-width: 520px) { .mv-tabs button { padding: 0 0.4rem; font-size: 0.88rem; } }
+/* too narrow for button and tabs in one row: tabs on top */
+.hero .mv { container-type: inline-size; }
+@container (max-width: 35rem) { .hero .mv-bar { gap: 0.9rem 1rem; } .hero .mv-tabs { order: -2; grid-column: 1 / -1; justify-self: stretch; } .hero .mv-link { order: -1; justify-self: end; text-align: right; } .hero .mv-note { grid-column: 1 / -1; min-height: 2.9em; } .hero .mv-toggle { order: -1; } }
+@media (max-width: 520px) { .mv-tabs button, .mv-pill span { padding: 0 0.4rem; font-size: 0.88rem; } }
 
 /* PHOTO WHEEL (wheel.js): photos on a drum that turns by itself. Without JavaScript it is a row you can swipe. */
 .wheel { display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--bg); }
@@ -178,9 +190,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .media .mv-stage { max-width: 32rem; margin-inline: auto; }
 
 /* Motion adapted from transitions.dev (free to use on a site): text states swap, button press, modal open / close */
-.t-text-swap { display: inline-block; transition: transform 150ms ease-in-out, filter 150ms ease-in-out, opacity 150ms ease-in-out; }
-.t-text-swap.is-exit { transform: translateY(-4px); filter: blur(2px); opacity: 0; }
-.t-text-swap.is-enter-start { transform: translateY(4px); filter: blur(2px); opacity: 0; transition: none; }
+.t-text-swap { display: inline-block; transition: transform 150ms ease-in-out, opacity 150ms ease-in-out; }
+.t-text-swap.is-exit { transform: translateY(-4px); opacity: 0; }
+.t-text-swap.is-enter-start { transform: translateY(4px); opacity: 0; transition: none; }
 .menu-btn, .dlg button { transition: scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
 :is(.menu-btn, .dlg button):active { scale: 0.97; transition-duration: 80ms; }
 .shot img { transition: scale 150ms cubic-bezier(0.22, 1, 0.36, 1); }
@@ -328,19 +340,16 @@ html { -webkit-tap-highlight-color: transparent; }
 @keyframes sweep { 0% { transform: scaleX(0); opacity: 1; } 70% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 .sweep { position: fixed; left: 0; right: 0; top: calc(var(--nav-h) + var(--bw) + env(safe-area-inset-top, 0px)); height: 4px; z-index: 45; background: linear-gradient(90deg, transparent, var(--fg) 30%, var(--fg) 70%, transparent); transform-origin: left center; transform: scaleX(0); opacity: 0; pointer-events: none; }
 .sweep.go { animation: sweep 0.75s cubic-bezier(0.65, 0, 0.35, 1); }
-/* html.quick = every page change after the first: one short slide, in the direction of the menu */
-@keyframes page-in { from { opacity: 0; transform: translateX(var(--from, 24px)); } to { opacity: 1; transform: none; } }
-html.quick .view:not([hidden]) { animation: page-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-html:not(.quick) .view:not([hidden]) { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-html:not(.quick) .view:not([hidden]) :is(.hero-copy, .view-head) > *, html:not(.quick) .view:not([hidden]) .sec-head,
-html:not(.quick) .view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > * { animation: rise 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-html:not(.quick) .view:not([hidden]) :is(.hero-copy, .view-head) > :nth-child(2) { animation-delay: 0.06s; }
-html:not(.quick) .view:not([hidden]) :is(.hero-copy, .view-head) > :nth-child(3) { animation-delay: 0.12s; }
-html:not(.quick) .view:not([hidden]) :is(.hero-copy, .view-head) > :nth-child(4) { animation-delay: 0.18s; }
-html:not(.quick) .view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(1) { animation-delay: 0.15s; }
-html:not(.quick) .view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(2) { animation-delay: 0.23s; }
-html:not(.quick) .view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(3) { animation-delay: 0.31s; }
-html:not(.quick) .view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(n+4) { animation-delay: 0.39s; }
+.view:not([hidden]) { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.view:not([hidden]) :is(.hero-copy, .view-head) > *, .view:not([hidden]) .sec-head,
+.view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > * { animation: rise 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+.view:not([hidden]) :is(.hero-copy, .view-head) > :nth-child(2) { animation-delay: 0.06s; }
+.view:not([hidden]) :is(.hero-copy, .view-head) > :nth-child(3) { animation-delay: 0.12s; }
+.view:not([hidden]) :is(.hero-copy, .view-head) > :nth-child(4) { animation-delay: 0.18s; }
+.view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(1) { animation-delay: 0.15s; }
+.view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(2) { animation-delay: 0.23s; }
+.view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(3) { animation-delay: 0.31s; }
+.view:not([hidden]) :is(.stack, .cats, .cards, .skillgrid, .picks) > :nth-child(n+4) { animation-delay: 0.39s; }
 
 /* CURTAIN: outline icon traced in white on the way into a page */
 .curtain { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.6rem; background: var(--bg); opacity: 0; visibility: hidden; pointer-events: none; }
@@ -444,7 +453,7 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="mv-bar">
           <button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button>
           <div class="mv-tabs" role="group" aria-label="Choose a model"><button type="button" disabled data-model="fire" data-label="3D model: my RC firetruck. Arrow keys turn it, plus and minus zoom." data-href="#personal" data-link="About the firetruck" aria-pressed="true">Firetruck</button><button type="button" disabled data-model="arm" data-label="3D model: my robotic arm. Arrow keys turn it, plus and minus zoom." data-href="#personal" data-link="About the robotic arm" aria-pressed="false">Robotic arm</button><button type="button" disabled data-model="manu" data-label="3D model: the puzzle box. Arrow keys turn it, plus and minus zoom." data-href="#tsa" data-link="About the puzzle box" aria-pressed="false">Puzzle box</button></div>
-          <p class="mv-note t-text-swap">Drag to turn it.</p>
+          <p class="mv-note t-text-swap">Drag to turn, scroll to zoom, right-drag to move.</p>
           <a class="mv-link" href="#personal"><span class="t-text-swap">About the firetruck</span></a>
         </div>
       </figure>
@@ -538,7 +547,7 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="media">
           <figure class="mv" data-model="manu">
           <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: the puzzle box. Arrow keys turn it, plus and minus zoom."><img src="img/manu-lines.webp" width="1000" height="1000" alt="Line drawing of the puzzle box" loading="lazy"></div>
-          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn it.</p></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn, scroll to zoom, right-drag to move.</p></div>
           </figure>
         </div>
         <div class="wheel" data-ar="1.2" style="--ar:1.2" role="group" aria-label="Photos: Manufacturing Prototype">
@@ -840,7 +849,7 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="media">
           <figure class="mv" data-model="arm">
           <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: my robotic arm. Arrow keys turn it, plus and minus zoom."><img src="img/arm-lines.webp" width="1000" height="1000" alt="Line drawing of my robotic arm" loading="lazy"></div>
-          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn it.</p></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn, scroll to zoom, right-drag to move.</p></div>
           </figure>
         </div>
         <div class="wheel" data-ar="1.05" style="--ar:1.05" role="group" aria-label="Photos: Robotic Arm">
@@ -929,7 +938,7 @@ dialog.is-closing { transform: scale(0.96); }
       seen.forEach(function (e) {
         if (!e.isIntersecting) return;
         io.unobserve(e.target);
-        import('./arm.js?v=4').then(function (m) { return m.mount(e.target); }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });
+        import('./arm.js?v=5').then(function (m) { return m.mount(e.target); }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });
       });
     }, { rootMargin: '300px' });
     all.forEach(function (el) { io.observe(el); });
@@ -957,13 +966,9 @@ dialog.is-closing { transform: scale(0.96); }
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && navList.classList.contains('open')) { setMenu(false); menuBtn.focus(); } });
     navList.addEventListener('click', function (e) { if (e.target.closest('a')) setMenu(false); });
   }
-  var cur = fromHash(), shown = null;
+  var cur = fromHash();
   function route(hold) {
-    var h = cur, view = document.querySelector('.view[data-view="' + h + '"]');
-    // After the first page, changes are one short slide in the direction of the menu.
-    document.documentElement.classList.toggle('quick', !hold && shown !== null);
-    if (view && shown !== null) view.style.setProperty('--from', (pages.indexOf(h) < pages.indexOf(shown) ? -24 : 24) + 'px');
-    shown = h;
+    var h = cur;
     // Behind the curtain, hide everything first so the entrance animation replays even if this view was already showing.
     if (hold) { views.forEach(function (v) { v.hidden = true; }); void document.body.offsetWidth; }
     views.forEach(function (v) {
@@ -977,20 +982,13 @@ dialog.is-closing { transform: scale(0.96); }
     try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); } catch (x) { window.scrollTo(0, 0); }
     setMenu(false);
     var sw = document.getElementById('sweep');
-    if (sw && hold) { sw.classList.remove('go'); void sw.offsetWidth; sw.classList.add('go'); }
+    if (sw) { sw.classList.remove('go'); void sw.offsetWidth; sw.classList.add('go'); }
   }
   var curtain = document.getElementById('curtain');
   var motion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
-  // The logo drawing plays once per visit.
-  var drawn = false;
-  function seen(mark) {
-    try { if (mark) sessionStorage.setItem('logo-drawn', '1'); drawn = drawn || sessionStorage.getItem('logo-drawn') === '1'; } catch (x) {}
-    if (mark) drawn = true;
-    return drawn;
-  }
-  function still(target) { return target === 'home' || !curtain || !!(motion && motion.matches) || seen(); }
+  function still(target) { return target === 'home' || !curtain || !!(motion && motion.matches); }
   if (!window.CSS || !CSS.registerProperty) document.documentElement.classList.add('no-trace');
-  var t1, t2, t3, run = 0;
+  var t1, t2, t3, run = 0, plays = 0;
   // Wait (at most 1.5s) for an image logo to decode so its trace never starts on a blank frame.
   function ready(target) {
     var el = curtain && curtain.querySelector('img.i-' + target);
@@ -1002,7 +1000,6 @@ dialog.is-closing { transform: scale(0.96); }
   // Cover the page, trace the icon, then reveal. "first" is a direct link or refresh.
   function play(target, first) {
     var id = run;
-    seen(true);
     if (first) route(true);
     function begin() {
       if (id !== run) return;
@@ -1012,16 +1009,19 @@ dialog.is-closing { transform: scale(0.96); }
       curtain.setAttribute('data-for', target);
       if (first) curtain.classList.add('now');
       curtain.classList.add('on');
+      // The full drawing the first time, the same one a bit quicker after that.
+      var pace = plays++ ? 1.4 : 1, hurry = function () { if (pace > 1 && curtain.getAnimations) curtain.getAnimations({ subtree: true }).forEach(function (a) { a.playbackRate = pace; }); };
+      hurry();
       t1 = setTimeout(function () {
         if (!first) route(true);
         // Let the new page paint before fading, so a heavy page cannot swallow the fade.
         requestAnimationFrame(function () { requestAnimationFrame(function () {
           if (id !== run) return;
-          curtain.classList.add('out');
+          curtain.classList.add('out'); hurry();
           t3 = setTimeout(release, 160);
-          t2 = setTimeout(function () { curtain.classList.remove('on', 'out', 'now'); }, 520);
+          t2 = setTimeout(function () { curtain.classList.remove('on', 'out', 'now'); }, 520 / pace);
         }); });
-      }, 1150);
+      }, 1150 / pace);
     }
     // On first load, cover immediately; only an image logo needs to wait.
     if (first && !curtain.querySelector('img.i-' + target)) begin();

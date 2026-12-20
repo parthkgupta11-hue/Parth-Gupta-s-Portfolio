@@ -578,7 +578,7 @@ dialog.is-closing { transform: scale(0.96); }
           <div class="body"><p class="n">2 projects</p><h3>TSA Projects</h3><p class="d">Manufacturing prototype and solar sprint car.</p><span class="go">View projects <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
         </a>
         <a class="cat lift" href="#frc">
-          <img loading="lazy" src="img/frc-robot-bumpers.jpg" width="1200" height="794" style="object-position:50% 70%" alt="FRC robot with red bumpers numbered 11174 and orange shooter wheels">
+          <img loading="lazy" src="img/frc-robot-bumpers.jpg" width="1200" height="794" style="object-position:50% 70%" alt="FRC robot with red bumpers numbered 11174 and orange launcher wheels">
           <div class="body"><p class="n">1 project</p><h3>FRC Robotics</h3><p class="d">The 2026 REBUILT robot from Team 11174, Danes Robotics.</p><span class="go">View project <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
         </a>
         <a class="cat lift" href="#prints">
@@ -689,11 +689,11 @@ dialog.is-closing { transform: scale(0.96); }
         <div class="media"><button class="shot" type="button" data-full="img/frc-robot-front.jpg" data-title="2026 REBUILT robot"><img loading="lazy" src="img/frc-robot-front.jpg" width="1600" height="1089" style="object-position:88% 50%" alt="Front of the robot: blue bumper numbered 11174, striped intake rollers and a net full of yellow foam balls"></button></div>
         <div class="wheel" data-ar="1.05" style="--ar:1.05" role="group" aria-label="Photos: 2026 REBUILT robot">
           <div class="w-stage"><ul class="w-drum">
-            <li data-cap="Shooter, close up"><button class="shot" type="button" data-full="img/frc-shooter.jpg" data-title="Shooter, close up"><img loading="lazy" src="img/frc-shooter.jpg" width="677" height="1200" alt="Two rows of orange flywheels and black rollers held between bronze-colored side plates"></button></li>
+            <li data-cap="Launcher, close up"><button class="shot" type="button" data-full="img/frc-shooter.jpg" data-title="Launcher, close up"><img loading="lazy" src="img/frc-shooter.jpg" width="677" height="1200" alt="Two rows of orange flywheels and black rollers held between bronze-colored side plates"></button></li>
             <li data-cap="OnShape model"><button class="shot sheet" type="button" data-full="img/frc-robot-cad.jpg" data-title="OnShape model"><img loading="lazy" src="img/frc-robot-cad.jpg" width="1400" height="961" alt="CAD model of the robot with blue bumpers numbered 11174, side plates and shooter shafts"></button></li>
-            <li data-cap="Red bumpers on, in the pit"><button class="shot" type="button" data-full="img/frc-robot-bumpers.jpg" data-title="Red bumpers on, in the pit"><img loading="lazy" src="img/frc-robot-bumpers.jpg" width="1200" height="794" alt="The robot with red bumpers numbered 11174, a lit orange signal light and orange shooter wheels"></button></li>
+            <li data-cap="Red bumpers on, in the pit"><button class="shot" type="button" data-full="img/frc-robot-bumpers.jpg" data-title="Red bumpers on, in the pit"><img loading="lazy" src="img/frc-robot-bumpers.jpg" width="1200" height="794" alt="The robot with red bumpers numbered 11174, a lit orange signal light and orange launcher wheels"></button></li>
             <li data-cap="Intake rollers"><button class="shot" type="button" data-full="img/frc-intake-rollers.jpg" data-title="Intake rollers"><img loading="lazy" src="img/frc-intake-rollers.jpg" width="1200" height="833" alt="Striped black and white intake rollers joined by a metal plate, with blue pulleys and a motor"></button></li>
-            <li data-cap="Stripped to its components"><button class="shot" type="button" data-full="img/frc-robot-stripped.jpg" data-title="Stripped to its components"><img loading="lazy" src="img/frc-robot-stripped.jpg" width="897" height="1200" alt="The robot without bumpers, showing the shooter, wiring, power distribution and intake rollers"></button></li>
+            <li data-cap="Stripped to its components"><button class="shot" type="button" data-full="img/frc-robot-stripped.jpg" data-title="Stripped to its components"><img loading="lazy" src="img/frc-robot-stripped.jpg" width="897" height="1200" alt="The robot without bumpers, showing the launcher, wiring, power distribution and intake rollers"></button></li>
             <li data-cap="Electronics and drive base"><button class="shot" type="button" data-full="img/frc-electronics.jpg" data-title="Electronics and drive base"><img loading="lazy" src="img/frc-electronics.jpg" width="673" height="1200" alt="Top view of the drive base with red power wiring, an orange power distribution board and drive modules"></button></li>
             <li data-cap="Frame and drive module"><button class="shot" type="button" data-full="img/frc-frame.jpg" data-title="Frame and drive module"><img loading="lazy" src="img/frc-frame.jpg" width="779" height="1200" alt="Close-up of a drive module next to the frame, with a belt-driven side plate"></button></li>
           </ul></div>
@@ -703,13 +703,11 @@ dialog.is-closing { transform: scale(0.96); }
           <h3>2026 REBUILT Robot</h3>
           <p class="d">The team's first FRC robot, built for the 2026 game, REBUILT. It picks up foam balls from the floor and shoots them into a hub.</p>
           <ul class="bullets">
-            <li>Roller intake and indexer that feed the balls to a fixed dual shooter</li>
-            <li>Automatic aiming and path following</li>
-            <li>Swerve drive base, with the electronics linked over a CAN bus</li>
-            <li>Modeled in OnShape and built with 3D printed, plasma-cut and welded parts</li>
-            <li>District event winner and Creativity Award at the Gwinnett event</li>
-            <li>Rookie All Star Award at the Gainesville event</li>
-            <li>Qualified for the Peachtree District Championship</li>
+            <li>Primarily made the launcher, which shoots the balls into the hub</li>
+            <li>Modeled it in OnShape with many constraints and construction geometry, so it compresses the ball by the right amount</li>
+            <li>Prototyped it in cardboard and wood before moving on to metal fabrication</li>
+            <li>The rest of the robot, built by the team: roller intake, indexer, swerve drive base, automatic aiming and path following</li>
+            <li>Team results: district event winner and Creativity Award at Gwinnett, Rookie All Star Award at Gainesville, and a place in the Peachtree District Championship</li>
           </ul>
         </div>
       </article>

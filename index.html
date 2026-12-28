@@ -13,7 +13,7 @@
 (function () {
   var n = navigator.connection || {}; if (/^#(tsa|frc|prints|oxmaint|personal|skills)$/.test(location.hash) || n.saveData || /(^|-)2g$/.test(n.effectiveType || '')) return;
   function ask(rel, href, as) { var l = document.createElement('link'); l.rel = rel; if (as) { l.as = as; l.crossOrigin = 'anonymous'; } l.href = href; document.head.appendChild(l); }
-  ask('modulepreload', './vendor/three.module.min.js'); ask('modulepreload', './arm.js?v=7');
+  ask('modulepreload', './vendor/three.module.min.js'); ask('modulepreload', './arm.js?v=8');
   ask('preload', 'fire.json?v=5', 'fetch'); ask('preload', 'fire.bin?v=5', 'fetch');
   ['pcb-main-top', 'pcb-main-bot', 'esp32-top', 'esp32-bot', 'pcb-strip-top', 'pcb-strip-bot'].forEach(function (f) { ask('preload', f + '.jpg?v=5', 'image'); });
 })();
@@ -291,8 +291,9 @@ html { -webkit-tap-highlight-color: transparent; }
 .shot.playing .play { opacity: 0; }
 .media > .clips { border-top: var(--bw) solid var(--line-in); }
 .media > .clips:first-child { border-top: 0; flex: 1; }
-.stack-clips { flex-direction: column; flex-wrap: nowrap; }
-.stack-clips .clip { flex: 1 1 auto; }
+/* one tall lead video that fills the media column */
+@media (min-width: 900px) { .lead .clip .shot { aspect-ratio: auto; max-height: none; } }
+.lead .shot > :is(img, video) { object-position: 50% 68%; }
 .reel { display: flex; flex-direction: column; min-width: 0; }
 .media > .reel { flex: 1; }
 .reel > .wheel + .clips { border-top: var(--bw) solid var(--line-in); }
@@ -523,10 +524,10 @@ dialog.is-closing { transform: scale(0.96); }
 
   <div class="wrap">
     <div class="stats">
-      <div><b>16</b><span>Projects</span></div>
+      <div><b>17</b><span>Projects</span></div>
       <div><b>5</b><span>Categories</span></div>
       <div><b>3</b><span>Robot platforms</span></div>
-      <div><b>9</b><span>Project videos</span></div>
+      <div><b>11</b><span>Project videos</span></div>
     </div>
   </div>
   <div class="strip"><ul aria-label="Tools"><li>OnShape</li><li>KiCad</li><li>ROS 2</li><li>ESP32</li><li>Isaac Sim</li><li>Laser cutting</li><li>FDM</li><li>Jetson</li></ul></div>
@@ -542,8 +543,8 @@ dialog.is-closing { transform: scale(0.96); }
         </a>
         <a class="pick lift" href="#oxmaint">
           <span class="flag">Oxmaint AI</span>
-          <img loading="lazy" src="img/vr-session-poster.jpg" width="960" height="540" alt="Simulated R1 humanoid on a grid floor in Isaac Sim, raising its arms">
-          <div class="body"><h3>R1 VR Teleoperation</h3><p>A Meta Quest headset that drives the R1 humanoid's arms, head and walking in Isaac Sim.</p><ul class="chips"><li>WebXR</li><li>Isaac Lab</li></ul></div>
+          <img loading="lazy" src="img/vr-real-robot-poster.jpg" width="720" height="1280" style="object-position:50% 47%" alt="The R1 humanoid raising both arms, copying the person behind it who wears a VR headset">
+          <div class="body"><h3>R1 VR Teleoperation</h3><p>A Meta Quest headset that drives the real R1 humanoid's arms, head and walking.</p><ul class="chips"><li>WebXR</li><li>Isaac Lab</li><li>Real robot</li></ul></div>
         </a>
         <a class="pick lift" href="#personal">
           <span class="flag">Personal</span>
@@ -587,7 +588,7 @@ dialog.is-closing { transform: scale(0.96); }
         </a>
         <a class="cat lift" href="#oxmaint">
           <img loading="lazy" src="img/unitree-r1.jpg" width="1200" height="1600" style="object-position:50% 30%" alt="White and navy Unitree R1 humanoid robot standing on a wood floor">
-          <div class="body"><p class="n">5 projects</p><h3>Oxmaint AI</h3><p class="d">Robot mounts, housings and behaviors.</p><span class="go">View projects <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+          <div class="body"><p class="n">6 projects</p><h3>Oxmaint AI</h3><p class="d">Robot mounts, housings and behaviors.</p><span class="go">View projects <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
         </a>
         <a class="cat lift" href="#personal">
           <img loading="lazy" src="img/robot-arm.jpg" width="1200" height="1600" style="object-position:50% 45%" alt="Red 3D printed robotic arm with black servos on a workbench">
@@ -873,20 +874,48 @@ dialog.is-closing { transform: scale(0.96); }
       </article>
       <article class="block">
         <div class="media">
-        <div class="clips stack-clips">
+        <div class="clips lead">
+          <figure class="clip" style="--ar:0.5625"><button class="shot" type="button" data-video="img/vr-real-robot.mp4" data-title="Driving the real R1" aria-label="Play video: The R1 humanoid copying the arm movements of the person behind it, who wears a VR headset, then walking towards the camera"><img loading="lazy" src="img/vr-real-robot-poster.jpg" alt=""><video muted playsinline loop preload="none" src="img/vr-real-robot-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Driving the real R1</figcaption></figure>
+        </div>
+        </div>
+        <div class="reel"><div class="clips">
           <figure class="clip" style="--ar:1.7778"><button class="shot fit" type="button" data-video="img/vr-session.mp4" data-title="Headset view in Isaac Sim" aria-label="Play video: A simulated R1 humanoid seen from behind on a grid floor in Isaac Sim, raising its arms as the operator moves in the headset"><img loading="lazy" src="img/vr-session-poster.jpg" alt=""><video muted playsinline loop preload="none" src="img/vr-session-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Headset view in Isaac Sim</figcaption></figure>
           <figure class="clip" style="--ar:1.7778"><button class="shot fit" type="button" data-video="img/r1-training.mp4" data-title="Walking policy training, iteration 100 (2x)" aria-label="Play video: Dozens of simulated R1 humanoids on a grid floor early in walking policy training, many still wobbling"><img loading="lazy" src="img/r1-training-poster.jpg" alt=""><video muted playsinline loop preload="none" src="img/r1-training-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Walking policy training, iteration 100 (2x)</figcaption></figure>
-        </div>
-        </div>
+        </div></div>
         <div class="body">
           <p class="tag">Robotics · VR · Software</p>
           <h3>R1 VR Teleoperation</h3>
-          <p class="d">A Meta Quest 1 headset that drives the Unitree R1 humanoid's arms, head and walking, tested in Isaac Sim.</p>
+          <p class="d">A Meta Quest 3S headset that drives the Unitree R1 humanoid's arms, head and walking, first in Isaac Sim and now on the real robot.</p>
           <ul class="bullets">
-            <li>Built a WebXR page for the Quest 1 that streams head and hand tracking to a PC, which turns it into arm, waist and head joint commands for the R1 using inverse kinematics</li>
-            <li>Trained a walking policy in Isaac Lab with reinforcement learning so the R1 steps when the operator steps and stays balanced while the arms move</li>
-            <li>Added safety checks, including an arm self-collision guard, a hold when hand tracking drops and an e-stop</li>
-            <li>Ran the full system with the headset in Isaac Sim without falls; testing on the real robot is still to come</li>
+            <li>Built a WebXR page for the Quest 1 that streams head and hand tracking to a PC, which turns it into joint commands for the R1 using inverse kinematics, then moved it to the Quest 3S with a teammate</li>
+            <li>Took it from simulation to the real R1 one part at a time: head, both arms, then walking, turning and sidestepping with the joysticks</li>
+            <li>Measured 0.10 to 0.16 s between the operator's arms and the robot's in recorded sessions</li>
+            <li>Put live video from the robot's cameras inside the headset</li>
+            <li>Trained a walking policy in Isaac Lab with reinforcement learning for the simulated robot; the real one walks with Unitree's own controller</li>
+            <li>Added safety checks, including an arm self-collision guard, a hold when hand tracking drops and an e-stop button that has stopped the real robot mid-walk</li>
+          </ul>
+        </div>
+      </article>
+      <article class="block">
+        <div class="media">
+          <figure class="mv" data-model="hand">
+          <div class="mv-stage" tabindex="0" role="group" aria-label="3D model: the R1 gripper hand on the robot's arm. Arrow keys turn it, plus and minus zoom."><img loading="lazy" src="img/hand-lines.webp" width="1000" height="1000" alt="Line drawing of the R1 gripper hand"></div>
+          <div class="mv-bar"><button class="btn lift mv-toggle" type="button"><span class="t-text-swap">Take it apart</span></button><p class="mv-note t-text-swap">Drag to turn. Click it to zoom with the scroll wheel.</p></div>
+          </figure>
+          <div class="clips">
+          <figure class="clip" style="--ar:1.7778"><button class="shot" type="button" data-video="img/r1-gripper.mp4" data-title="Picking up a box (2x)" aria-label="Play video: The R1 humanoid reaching over a yellow tote with a blue printed gripper, lifting a small black box off its stand and setting it back down"><img loading="lazy" src="img/r1-gripper-poster.jpg" alt=""><video muted playsinline loop preload="none" src="img/r1-gripper-loop.mp4" tabindex="-1" aria-hidden="true"></video><span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg></span></button><figcaption>Picking up a box (2x)</figcaption></figure>
+          </div>
+        </div>
+        <div class="body">
+          <p class="tag">Robotics · CAD · Electronics</p>
+          <h3>R1 Gripper Hand</h3>
+          <p class="d">A 3D-printed gripper that gives the Unitree R1 humanoid, which comes with fixed fists, a hand that can pick things up.</p>
+          <ul class="bullets">
+            <li>Mounts on a post through the hole in the robot's fist, so nothing on the robot has to be changed</li>
+            <li>One finger slides on a rack and pinion driven by a 28BYJ-48 stepper motor, opening the grip from 50 to 125 mm</li>
+            <li>An Arduino Uno and a ULN2003 driver ride in a printed tray clamped around the forearm and take commands over USB from the robot's onboard computer</li>
+            <li>The printed parts bolt together with M4 screws and heat-set inserts</li>
+            <li>Programmed the R1 to find a box with its own cameras, line up the gripper, lift the box and set it back down</li>
           </ul>
         </div>
       </article>
@@ -1059,7 +1088,7 @@ dialog.is-closing { transform: scale(0.96); }
       seen.forEach(function (e) {
         if (!e.isIntersecting) return;
         io.unobserve(e.target);
-        import('./arm.js?v=7').then(function (m) { return m.mount(e.target); }).then(function (play) {
+        import('./arm.js?v=8').then(function (m) { return m.mount(e.target); }).then(function (play) {
           // Behind the loading screen or the logo drawing, the animation waits for the page to open.
           if (document.querySelector('.curtain.on')) document.addEventListener('page-open', play, { once: true }); else play();
         }).catch(function (err) { console.warn('3D viewer unavailable:', err); still(e.target); });

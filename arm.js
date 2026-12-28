@@ -5,7 +5,7 @@ import * as THREE from './vendor/three.module.min.js';
 
 const VERSION = '5';                                   // bump when a .bin/.json/texture changes, so browsers never mix old and new files
 const reduced = matchMedia('(prefers-reduced-motion: reduce)'), touch = matchMedia('(pointer: coarse)');
-const MODELS = { fire: { yaw: -0.62, el: 0.36 }, arm: { yaw: 0.6, el: 0.22 }, manu: { yaw: 0.5, el: 0.5 } };   // resting view, radians
+const MODELS = { fire: { yaw: -0.62, el: 0.36 }, arm: { yaw: 0.6, el: 0.22 }, manu: { yaw: 0.5, el: 0.5 }, hand: { yaw: 0.75, el: 0.5 } };   // resting view, radians
 const MAX_ZOOM = 10;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
